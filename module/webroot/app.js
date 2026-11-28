@@ -101,6 +101,7 @@ const S = {
   manage: {}, // pkg -> appop mode
   dirs: new Map(), // path|depth -> [{ path, kids }] or 'missing'
   backups: null,
+  fresh: [], // packages installed since the user last dismissed them (from the watcher)
   prefs: loadPrefs(),
 };
 
@@ -180,7 +181,7 @@ async function loadAll() {
   if (typeof ksu.moduleInfo === 'function') {
     try { const info = JSON.parse(ksu.moduleInfo()); if (info && info.moduleDir) moduleDir = info.moduleDir; } catch (_) { /* default */ }
   }
-  const [st, rd, ap] = await Promise.all([sirm('status'), sirm('read'), sirm('apps')]);
+  const [st, rd, ap, na] = await Promise.all([sirm('status'), sirm('read'), sirm('apps'), sirm('new-apps')]);
   S.status = parseKv(st.stdout);
   if (!rd.stdout.startsWith('SHA=')) {
     S.phase = 'missing';
@@ -204,12 +205,96 @@ async function loadAll() {
   S.failure = null;
   S.apps = parseApps(ap.stdout);
   S.byPkg = new Map(S.apps.map((a) => [a.pkg, a]));
-  loadLabels();
+  loadLabels(S.apps.map((a) => a.pkg));
+  setFresh(na.stdout);
   settle();
   S.phase = 'ready';
   S.pill = serverRunning() ? 'ok' : 'stopped';
   render();
   checkLoaded();
+  startWatcher();
+}
+
+/* Re-read apps, rules and new apps without leaving the screen. Skipped while a
+ * change is still applying, so nothing pending is lost. */
+let refreshing = false;
+async function refresh(manual) {
+  if (refreshing || S.phase !== 'ready') return;
+  const pending = () => S.applying || JSON.stringify(S.cfg) !== JSON.stringify(S.disk.cfg);
+  if (pending()) {
+    if (manual) { ptr(0); showToast('A change is still applying. Try again in a moment.'); }
+    return;
+  }
+  refreshing = true;
+  if (manual) ptrSpin(true);
+  let added = 0;
+  try {
+    const [st, rd, ap, na] = await Promise.all([sirm('status'), sirm('read'), sirm('apps'), sirm('new-apps')]);
+    if (pending()) return;
+    const kv = parseKv(st.stdout);
+    if (Object.keys(kv).length) S.status = kv;
+    if (rd.stdout.startsWith('SHA=')) {
+      const nl = rd.stdout.indexOf('\n');
+      const sha = rd.stdout.slice(4, nl).trim();
+      const raw = rd.stdout.slice(nl + 1);
+      if (sha !== S.disk.sha) {
+        try {
+          const cfg = JSON.parse(raw);
+          S.disk = { raw, sha, cfg };
+          S.raws.set(JSON.stringify(cfg), raw);
+          S.cfg = clone(cfg);
+          S.banner = '';
+          S.loaded = null;
+        } catch (_) { /* keep what we have */ }
+      }
+    }
+    const apps = parseApps(ap.stdout);
+    if (apps.length) {
+      added = apps.filter((a) => !S.byPkg.has(a.pkg)).length;
+      S.apps = apps;
+      S.byPkg = new Map(apps.map((a) => [a.pkg, a]));
+      loadLabels(apps.filter((a) => !S.labels[a.pkg]).map((a) => a.pkg));
+    }
+    setFresh(na.stdout);
+    if (manual) { S.dirs.clear(); S.live = {}; }
+    if (S.screen === 'list') settle();
+    if (manual) showToast(added ? `${added} new app${added === 1 ? '' : 's'}` : 'Up to date');
+  } finally {
+    refreshing = false;
+    ptrSpin(false);
+    render();
+    checkLoaded();
+  }
+}
+
+function setFresh(text) {
+  S.fresh = (parseKv(text).NEW || []).filter((p) => S.byPkg.has(p));
+}
+
+function startWatcher() {
+  if (kv1(S.status, 'NOTIFY') === '1' && !kv1(S.status, 'WATCH_PID')) {
+    sirm('watch-start').then((r) => { const kv = parseKv(r.stdout); if (kv.WATCH_PID) S.status.WATCH_PID = kv.WATCH_PID; });
+  }
+}
+
+async function setNotify(on) {
+  S.status.NOTIFY = [on ? '1' : '0'];
+  render();
+  try {
+    const { kv } = await run(`notify ${on ? 'on' : 'off'}`);
+    S.status.NOTIFY = kv.NOTIFY || S.status.NOTIFY;
+    S.status.WATCH_PID = kv.WATCH_PID || [''];
+  } catch (e) {
+    S.status.NOTIFY = [on ? '0' : '1'];
+    showToast(`Couldn’t change it: ${e.message}`);
+  }
+  render();
+}
+
+function dismissFresh(pkgs) {
+  const drop = new Set(pkgs || S.fresh);
+  S.fresh = S.fresh.filter((p) => !drop.has(p));
+  sirm(`new-apps-clear ${pkgs ? pkgs.map(q).join(' ') : ''}`);
 }
 
 function parseApps(text) {
@@ -227,10 +312,9 @@ function parseApps(text) {
 }
 const toTime = (s) => { const t = s && s !== '-' ? Date.parse(s.replace(' ', 'T')) : NaN; return Number.isFinite(t) ? t : 0; };
 
-function loadLabels() {
+function loadLabels(pkgs) {
   const ksu = window.ksu;
-  if (!ksu || typeof ksu.getPackagesInfo !== 'function') return;
-  const pkgs = S.apps.map((a) => a.pkg);
+  if (!ksu || typeof ksu.getPackagesInfo !== 'function' || !pkgs.length) return;
   for (let i = 0; i < pkgs.length; i += 100) {
     try {
       for (const it of JSON.parse(ksu.getPackagesInfo(JSON.stringify(pkgs.slice(i, i + 100))))) {
@@ -256,21 +340,23 @@ function flushIcons() {
   try {
     for (const it of JSON.parse(window.ksu.getPackagesIcons(JSON.stringify(batch), 96))) {
       S.icons[it.packageName] = it.icon || '';
-      if (it.icon) {
-        document.querySelectorAll(`[data-icon="${CSS.escape(it.packageName)}"]`).forEach((el) => {
-          el.classList.add('icon');
-          el.textContent = '';
-          const img = document.createElement('img');
-          img.alt = '';
-          img.src = it.icon;
-          el.append(img);
-        });
-      }
+      if (it.icon) document.querySelectorAll(`[data-icon="${CSS.escape(it.packageName)}"]`).forEach((el) => paintIcon(el, it.icon));
     }
   } catch (_) {
     batch.forEach((p) => { S.icons[p] = ''; });
   }
   if (iconQueue.size) iconTimer = setTimeout(flushIcons, 16);
+}
+// Icons are painted after the HTML is in place, so the list HTML doesn't change
+// as icons arrive and an unchanged list is never rebuilt.
+function paintIcon(el, src) {
+  if (el.classList.contains('icon')) return;
+  el.classList.add('icon');
+  el.textContent = '';
+  const img = document.createElement('img');
+  img.alt = '';
+  img.src = src;
+  el.append(img);
 }
 const iconObserver = 'IntersectionObserver' in window
   ? new IntersectionObserver((entries) => {
@@ -585,6 +671,7 @@ function toggleIso(pkg) {
     return;
   }
   const on = !e.on;
+  if (on && S.fresh.includes(e.pkg)) sirm(`new-apps-clear ${q(e.pkg)}`);
   change((c) => {
     if (!Array.isArray(c.packages)) c.packages = [];
     const r = findRule(c, e.name);
@@ -822,8 +909,6 @@ function colorOf(pkg) {
   return TILE_COLORS[Math.abs(h) % TILE_COLORS.length];
 }
 function tile(pkg, label, lg, orphan) {
-  const icon = S.icons[pkg];
-  if (icon) return `<span class="tile icon ${lg ? 'lg' : ''}"><img alt="" src="${esc(icon)}"></span>`;
   const letter = orphan ? '?' : (label.trim().charAt(0) || '?').toUpperCase();
   return `<span class="tile ${lg ? 'lg' : ''}" style="background:${colorOf(pkg)}" data-icon="${orphan ? '' : esc(pkg)}">${esc(letter)}</span>`;
 }
@@ -848,6 +933,15 @@ function isw(on, act, val, label, lg) {
 const sw = (on, act, label, val = '') => `<button type="button" class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-a="${act}" data-v="${esc(val)}"><span class="sw-k"></span></button>`;
 
 let lastScreenKey = '';
+let shown = null; // list parts currently in the DOM
+let listParts = null; // parts built by the last viewList()
+let lastLayer = null;
+function renderLayer() {
+  const html = viewLayer();
+  if (html === lastLayer) return;
+  document.getElementById('layer').innerHTML = html;
+  lastLayer = html;
+}
 function render() {
   const root = document.getElementById('app');
   const key = S.phase === 'ready' ? `${S.screen}|${S.cur}|${S.dir}|${S.seg}` : S.phase;
@@ -865,21 +959,26 @@ function render() {
   else html = viewList();
   const enter = key !== lastScreenKey && S.phase === 'ready' && lastScreenKey !== 'loading';
   if (key === lastScreenKey && S.phase === 'ready' && S.screen === 'list' && document.getElementById('search')) {
-    // Patch around the search field so focus and IME composition survive.
-    const t = document.createElement('div');
-    t.innerHTML = html;
-    for (const sel of ['#slot-right', '#slot-clear', '.scroll']) {
+    // Patch around the search field so focus and IME composition survive, and
+    // touch only the parts that changed: rebuilding the whole list is slow.
+    let grew = false;
+    for (const [sel, k] of [['#slot-right', 'right'], ['#slot-clear', 'clear'], ['.scroll', 'body']]) {
+      if (shown && shown[k] === listParts[k]) continue;
       const a = root.querySelector(sel);
-      const b = t.querySelector(sel);
-      if (a && b) a.innerHTML = b.innerHTML;
+      if (a) a.innerHTML = listParts[k];
+      if (k === 'body') grew = true;
     }
+    shown = listParts;
     const input = document.getElementById('search');
     if (input.value !== S.query) input.value = S.query;
-    document.getElementById('layer').innerHTML = viewLayer();
-    observeIcons(root);
+    const mb = root.querySelector('[data-a="menu"]');
+    if (mb) mb.setAttribute('aria-expanded', String(S.menu));
+    renderLayer();
+    if (grew) observeIcons(root);
     return;
   }
   root.innerHTML = html.replace('class="screen"', `class="screen${enter ? ' enter' : ''}"`);
+  shown = S.phase === 'ready' && S.screen === 'list' ? listParts : null;
   lastScreenKey = key;
   const sc2 = root.querySelector('.scroll');
   if (sc2 && keep) sc2.scrollTop = keep;
@@ -887,14 +986,17 @@ function render() {
     const s = document.getElementById('search');
     if (s) { s.focus(); s.setSelectionRange(caret, caret); }
   }
-  document.getElementById('layer').innerHTML = viewLayer();
+  renderLayer();
   observeIcons(root);
 }
 
 function observeIcons(root) {
   root.querySelectorAll('[data-icon]').forEach((el) => {
-    if (!el.dataset.icon) return;
-    if (iconObserver) iconObserver.observe(el); else wantIcon(el.dataset.icon);
+    const p = el.dataset.icon;
+    if (!p) return;
+    if (S.icons[p]) paintIcon(el, S.icons[p]);
+    else if (p in S.icons) return;
+    else if (iconObserver) iconObserver.observe(el); else wantIcon(p);
   });
 }
 
@@ -943,21 +1045,26 @@ function viewList() {
   } else {
     const all = sortEntries(entries());
     const iso = all.filter((e) => S.base.has(e.pkg));
-    const rest = all.filter((e) => !S.base.has(e.pkg));
+    const isNew = new Set(S.fresh.filter((p) => !S.base.has(p)));
+    const fresh = all.filter((e) => isNew.has(e.pkg));
+    const rest = all.filter((e) => !S.base.has(e.pkg) && !isNew.has(e.pkg));
     const count = new Set(all.filter((e) => e.on).map((e) => e.name)).size;
-    if (!count && !iso.length) body += `<section class="banner acc">${svg('shield')}<div class="rt"><span class="rn">Flip a switch to isolate an app</span></div></section>`;
+    if (fresh.length) body += `<div class="ghead"><span class="glabel">New · ${fresh.length}</span>${btn('dismiss-new', '', 'tbtn', 'Dismiss')}</div><div class="group">${fresh.map(rowHtml).join('')}</div>`;
+    if (!count && !iso.length && !fresh.length) body += `<section class="banner acc">${svg('shield')}<div class="rt"><span class="rn">Flip a switch to isolate an app</span></div></section>`;
     if (iso.length) body += `<span class="glabel">Isolated · ${count}</span><div class="group">${iso.map(rowHtml).join('')}</div>`;
     body += `<span class="glabel">Apps</span><div class="group">${rest.map(rowHtml).join('')}</div>`;
   }
   const right = pillShown()
     ? pill(false)
     : btn('server', '', 'ib', svg('server'), 'style="margin-right:-12px" aria-label="Server and backups"');
+  const clear = S.query ? btn('clearq', '', 'ib sm', svg('close', 's'), 'aria-label="Clear search"') : '';
+  listParts = { right, clear, body };
   return `<div class="screen">
 <header class="top">
 <div class="top-row"><h1 class="h1">Storage isolation</h1><span id="slot-right" style="display:flex;align-items:center;flex:none">${right}</span></div>
 <div class="search">${svg('search')}<input id="search" value="${esc(S.query)}" placeholder="Search apps" aria-label="Search apps" autocomplete="off" spellcheck="false">
-<span id="slot-clear" style="display:contents">${S.query ? btn('clearq', '', 'ib sm', svg('close', 's'), 'aria-label="Clear search"') : ''}</span>
-${btn('menu', '', 'ib sm', svg('tune', 's'), `aria-label="Filter and sort" aria-expanded="${S.menu}"`)}</div>
+<span id="slot-clear" style="display:contents">${clear}</span>
+${btn('menu', '', 'ib sm', svg('tune', 's'), `aria-label="Filter, sort and refresh" aria-expanded="${S.menu}"`)}</div>
 </header>
 <main class="scroll">${body}</main>
 </div>`;
@@ -1101,6 +1208,8 @@ function viewLayer() {
 ${btn('sys', '', 'mi', `${S.prefs.sys ? svg('check', 'mchk') : '<span class="mchk"></span>'}Show system apps`, `role="menuitemcheckbox" aria-checked="${S.prefs.sys}"`)}
 <span class="mlabel">Sort by</span>
 ${SORTS.map(([k, l]) => btn('sort', k, 'mi', `${S.prefs.sort === k ? svg('check', 'mchk') : '<span class="mchk"></span>'}${l}`, `role="menuitemradio" aria-checked="${S.prefs.sort === k}"`)).join('')}
+<span class="msep"></span>
+${btn('refresh', '', 'mi', `${svg('restart', 'mchk')}Refresh list`, 'role="menuitem"')}
 </div></div>`;
     }
   }
@@ -1138,14 +1247,20 @@ ${btn('start', '', 'tonal wide', `${svg('restart', 's')}${pid ? 'Restart server'
 </div>
 <span class="glabel">Protections</span>
 <div class="group"><div class="row static"><span class="ficon acc">${svg('check', 's')}</span><span class="rt"><span class="rn">Always on</span><span class="rs wrap">Early start · Remount block · Preemption</span></span></div></div>
-<span class="glabel">This page</span>
+<span class="glabel">Settings</span>
 <div class="group">
+<div class="row static"><span class="rt"><span class="rn">Ask about new apps</span><span class="rs wrap">${esc(notifyText())}</span></span>${sw(kv1(S.status, 'NOTIFY') === '1', 'notify', 'Ask about new apps')}</div>
 <div class="row static"><span class="rt"><span class="rn">Show system apps</span></span>${sw(S.prefs.sys, 'sys', 'Show system apps')}</div>
 <div class="row static"><span class="rt"><span class="rn">Restart apps after a change</span></span>${sw(S.prefs.restartApps, 'restartapps', 'Restart apps after a change')}</div>
 </div>
 <span class="glabel">Backups</span>
 ${backups}
 <p class="foot">Made before every change · newest 30 kept</p>`);
+}
+
+function notifyText() {
+  if (kv1(S.status, 'NOTIFY') !== '1') return 'Off';
+  return kv1(S.status, 'WATCH_PID') ? 'A notification when an app is installed' : 'Starting…';
 }
 
 function viewProv() {
@@ -1216,6 +1331,9 @@ const ACT = {
   sys: () => { S.prefs.sys = !S.prefs.sys; savePrefs(); settle(); render(); },
   restartapps: () => { S.prefs.restartApps = !S.prefs.restartApps; savePrefs(); render(); },
   sort: (v) => { S.prefs.sort = v; S.menu = false; savePrefs(); render(); },
+  refresh: () => { S.menu = false; render(); refresh(true); },
+  notify: () => setNotify(kv1(S.status, 'NOTIFY') !== '1'),
+  'dismiss-new': () => { dismissFresh(); settle(); render(); },
   clearq: () => { S.query = ''; settle(); render(); },
   iso: (v) => toggleIso(v),
   open: (v) => {
@@ -1276,6 +1394,51 @@ document.addEventListener('input', (ev) => {
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && (S.sheet || S.menu)) { S.sheet = null; S.menu = false; render(); }
+});
+
+/* Pull down at the top of the list to refresh. */
+const PULL = 64;
+let pull = null;
+function ptr(d) {
+  const el = document.getElementById('ptr');
+  if (!el) return;
+  el.classList.toggle('ready', d >= PULL);
+  el.style.opacity = String(Math.min(1, d / PULL));
+  el.style.transform = `translate(-50%, ${d - 40}px) rotate(${d * 4}deg)`;
+}
+function ptrSpin(on) {
+  const el = document.getElementById('ptr');
+  if (!el) return;
+  el.classList.toggle('spin', on);
+  if (on) { el.style.opacity = '1'; el.style.transform = 'translate(-50%, 24px)'; } else ptr(0);
+}
+document.addEventListener('touchstart', (ev) => {
+  pull = null;
+  if (S.phase !== 'ready' || S.screen !== 'list' || S.sheet || S.menu || refreshing || ev.touches.length !== 1) return;
+  const sc = ev.target.closest('.scroll');
+  if (sc && sc.scrollTop <= 0) pull = { y: ev.touches[0].clientY, d: 0 };
+}, { passive: true });
+document.addEventListener('touchmove', (ev) => {
+  if (!pull) return;
+  const dy = ev.touches[0].clientY - pull.y;
+  if (dy <= 0) { if (pull.d) ptr(0); pull = null; return; }
+  ev.preventDefault();
+  pull.d = Math.min(dy * 0.5, PULL * 1.5);
+  ptr(pull.d);
+}, { passive: false });
+document.addEventListener('touchend', () => {
+  if (!pull) return;
+  const d = pull.d;
+  pull = null;
+  if (d >= PULL) refresh(true); else ptr(0);
+});
+document.addEventListener('touchcancel', () => { if (pull) { pull = null; ptr(0); } });
+
+/* Coming back to the page (for example after installing an app): refresh quietly. */
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (hiddenAt && Date.now() - hiddenAt > 1500) refresh(false);
 });
 
 history.replaceState({ screen: 'list' }, '');

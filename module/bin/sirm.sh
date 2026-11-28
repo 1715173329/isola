@@ -11,6 +11,11 @@ BACKUP_DIR=$DATA_DIR/backups
 STAGE=$DATA_DIR/staging.json
 KEEP_BACKUPS=30
 SERVER=storage_isolation
+MODULE_ID=storage_isolation_rule_manager
+SETTINGS=$DATA_DIR/settings
+KNOWN=$DATA_DIR/known-apps
+NEW_APPS=$DATA_DIR/new-apps
+WATCH_PID=$DATA_DIR/watch.pid
 
 umask 077
 
@@ -50,6 +55,8 @@ cmd_status() {
   zm=/data/adb/modules/zygisk-storage-isolation
   echo "ZYGISK_MODULE=$([ -d $zm ] && [ ! -e $zm/disable ] && [ ! -e $zm/remove ] && echo 1 || echo 0)"
   echo "ZYGISK_VERSION=$(sed -n 's/^version=//p' $zm/module.prop 2>/dev/null)"
+  echo "NOTIFY=$(setting notify 1)"
+  echo "WATCH_PID=$(watch_pid)"
 }
 
 # First line: SHA=<sha256>, then the raw file.
@@ -377,6 +384,140 @@ cmd_restore() {
   echo "OK=1"
 }
 
+# ---- settings and the new-app watcher -------------------------------------
+
+# setting <key> <default>
+setting() {
+  v=$(sed -n "s/^$1=//p" "$SETTINGS" 2>/dev/null | tail -n 1)
+  echo "${v:-$2}"
+}
+
+set_setting() {
+  ensure_dirs
+  { grep -v "^$1=" "$SETTINGS" 2>/dev/null; echo "$1=$2"; } > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+}
+
+watch_pid() {
+  p=$(cat "$WATCH_PID" 2>/dev/null)
+  [ -n "$p" ] && [ -r "/proc/$p/cmdline" ] && tr '\0' ' ' < "/proc/$p/cmdline" | grep -q 'sirm.sh watch' && echo "$p"
+}
+
+has_rule() {
+  pat=$(echo "$1" | sed 's/[.]/[.]/g')
+  grep -q "\"package_name\" *: *\"$pat\"" "$CONFIG" 2>/dev/null
+}
+
+manager_pkg() {
+  for m in com.rifsxd.ksunext me.weishu.kernelsu; do
+    pm path "$m" >/dev/null 2>&1 && { echo "$m"; return 0; }
+  done
+  return 1
+}
+
+# Post "New app" for one package. Tapping it opens this module's WebUI.
+notify_new() {
+  tag="isola-new-$1"
+  title="New app: $1"
+  text="Open Isola to choose whether to isolate it."
+  mgr=$(manager_pkg)
+  if [ -n "$mgr" ] && cmd notification post -S bigtext -t "$title" \
+      -c activity -a android.intent.action.VIEW -d "kernelsu://webui/$MODULE_ID" \
+      --es id "$MODULE_ID" --es name Isola --ez from_webui_shortcut true "$mgr/.ui.webui.WebUIActivity" \
+      "$tag" "$text" >/dev/null 2>&1; then
+    return 0
+  fi
+  cmd notification post -S bigtext -t "$title" "$tag" "$text" >/dev/null 2>&1
+}
+
+# Compare third-party apps for user 0 with the last scan. The first scan only records.
+scan_new() {
+  cur=$(pm list packages -3 --user 0 2>/dev/null | sed -n 's/^package://p' | sort)
+  [ -n "$cur" ] || return 0
+  if [ ! -f "$KNOWN" ]; then
+    printf '%s\n' "$cur" > "$KNOWN"
+    return 0
+  fi
+  added=$(printf '%s\n' "$cur" | grep -vxF -f "$KNOWN")
+  printf '%s\n' "$cur" > "$KNOWN.tmp" && mv "$KNOWN.tmp" "$KNOWN"
+  for p in $added; do
+    valid_pkg "$p" || continue
+    has_rule "$p" && continue
+    grep -qxF "$p" "$NEW_APPS" 2>/dev/null || echo "$p" >> "$NEW_APPS"
+    notify_new "$p"
+  done
+}
+
+# watch: runs in the background while notify=1. Rescans once /data/app has been
+# quiet for one tick after a change (installs and removals change its mtime).
+cmd_watch() {
+  ensure_dirs
+  [ -z "$(watch_pid)" ] || die "watcher already running"
+  echo $$ > "$WATCH_PID"
+  while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 10; done
+  last=
+  dirty=1
+  while [ "$(setting notify 1)" = 1 ]; do
+    m=$(stat -c %Y /data/app 2>/dev/null)
+    if [ "$m" != "$last" ]; then
+      last=$m
+      dirty=1
+    elif [ "$dirty" = 1 ]; then
+      dirty=0
+      scan_new
+    fi
+    sleep 5
+  done
+  rm -f "$WATCH_PID"
+}
+
+start_watch() {
+  [ -n "$(watch_pid)" ] && return 0
+  [ "$(setting notify 1)" = 1 ] || return 0
+  setsid sh "$0" watch </dev/null >/dev/null 2>&1 &
+  sleep 1
+}
+
+# notify on|off : ask about new apps. Turning it on starts fresh, so apps
+# installed while it was off are not reported.
+cmd_notify() {
+  case "$1" in
+    on)
+      set_setting notify 1
+      [ -n "$(watch_pid)" ] || { rm -f "$KNOWN"; start_watch; }
+      ;;
+    off)
+      set_setting notify 0
+      p=$(watch_pid)
+      [ -n "$p" ] && kill "$p"
+      rm -f "$WATCH_PID"
+      ;;
+    *) die "usage: notify on|off" ;;
+  esac
+  echo "NOTIFY=$(setting notify 1)"
+  echo "WATCH_PID=$(watch_pid)"
+}
+
+# new-apps: NEW=<pkg> for each app installed since it was last cleared.
+cmd_new_apps() {
+  [ -f "$NEW_APPS" ] || return 0
+  sed -n 's/^\([A-Za-z0-9._]*\)$/NEW=\1/p' "$NEW_APPS"
+}
+
+# new-apps-clear [pkg...] : forget the given apps, or all of them.
+cmd_new_apps_clear() {
+  [ -f "$NEW_APPS" ] || { echo "OK=1"; return 0; }
+  if [ $# -eq 0 ]; then
+    rm -f "$NEW_APPS"
+  else
+    for p in "$@"; do
+      valid_pkg "$p" || continue
+      grep -vxF "$p" "$NEW_APPS" > "$NEW_APPS.tmp"
+      mv "$NEW_APPS.tmp" "$NEW_APPS"
+    done
+  fi
+  echo "OK=1"
+}
+
 need_root
 cmd=$1
 [ $# -gt 0 ] && shift
@@ -397,8 +538,13 @@ case "$cmd" in
   backups) cmd_backups ;;
   show-backup) cmd_show_backup "$1" ;;
   restore) cmd_restore "$1" "$2" ;;
+  watch) cmd_watch ;;
+  watch-start) start_watch; echo "WATCH_PID=$(watch_pid)" ;;
+  notify) cmd_notify "$1" ;;
+  new-apps) cmd_new_apps ;;
+  new-apps-clear) cmd_new_apps_clear "$@" ;;
   *)
-    echo "usage: sirm.sh status|read|apps|appinfo <pkg>...|dirs <path> [1|2]|loaded|backup|backups|restart [n]|mounts <pkg>...|force-stop <pkg>...|restore <file> [sha]"
+    echo "usage: sirm.sh status|read|apps|appinfo <pkg>...|dirs <path> [1|2]|loaded|backup|backups|restart [n]|mounts <pkg>...|force-stop <pkg>...|restore <file> [sha]|notify on|off|new-apps|new-apps-clear [pkg...]|watch-start"
     exit 2
     ;;
 esac

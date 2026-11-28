@@ -13,4 +13,5 @@ chmod 700 /data/adb/storage_isolation_rule_manager /data/adb/storage_isolation_r
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/bin/sirm.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
+set_perm "$MODPATH/service.sh" 0 0 0755
 ui_print "- Open the module's WebUI from the KernelSU manager."

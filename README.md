@@ -37,7 +37,9 @@ Isolation installed and licensed.
 ## What you can do
 
 - **Isolate apps** with one switch, from a searchable list. Filter system apps
-  and sort by name, install or update time.
+  and sort by name, install or update time. Pull down to refresh the list.
+- **Ask about new apps**: when you install an app, a notification opens Isola,
+  where the app waits at the top of the list for you to decide.
 - **Choose shared folders**: quick picks (Photos, Music, Downloads), plus any
   folder from a tree of your real storage. Picks that conflict, such as a folder
   inside one that's already shared, are merged for you.
@@ -114,6 +116,8 @@ adb shell 'su -c "sh /data/adb/modules/storage_isolation_rule_manager/bin/sirm.s
 | `backup` / `backups` | Make a backup / list backups |
 | `restore <backup> [sha]` | Back up the current file, then restore the given one |
 | `force-stop <pkg>...` | Force-stop apps for user 0 |
+| `notify on\|off` | Ask about new apps: starts or stops the background watcher |
+| `new-apps` / `new-apps-clear [pkg...]` | Apps installed since they were last dismissed |
 
 ## Development
 

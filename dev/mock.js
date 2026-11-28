@@ -1,12 +1,12 @@
 // Fake KernelSU bridge + sirm.sh for desktop testing (dev/index.html). Fictional data only.
 (() => {
-  const fs = { config: window.__SAMPLE__, stageB64: '', backups: [], pid: 4242 };
+  const fs = { config: window.__SAMPLE__, stageB64: '', backups: [], pid: 4242, notify: '1', watch: '777', fresh: ['org.example.notes'] };
   const apps = [
     ['user', 'com.tencent.mm', 10391, '-', 'WeChat', 35, 'RM'], ['user', 'com.quark.clouddrive', 10370, '-', 'Quark', 30, 'RWM'],
     ['user', 'com.qianyan.eudic', 10380, 'com.eusoft', 'Eudic', 34, 'R'], ['user', 'com.eusoft.dict', 10381, 'com.eusoft', 'Eudic Dictionary', 34, 'R'],
     ['user', 'com.alicloud.databox', 10363, '-', 'Aliyun Drive', 33, 'RW'], ['user', 'tv.danmaku.bili', 10390, '-', 'bilibili', 35, 'M'],
     ['user', 'com.tencent.mobileqq', 10392, '-', 'QQ', 34, 'RW'], ['user', 'org.telegram.messenger', 10399, '-', 'Telegram', 35, 'M'],
-    ['user', 'pl.solidexplorer2', 10401, '-', 'Solid Explorer', 35, 'A'],
+    ['user', 'pl.solidexplorer2', 10401, '-', 'Solid Explorer', 35, 'A'], ['user', 'org.example.notes', 10410, '-', 'Notes', 36, 'RW'],
     ['system', 'com.android.settings', 1000, 'android.uid.system', 'Settings', 37, ''], ['system', 'com.google.android.gms', 10140, '-', 'Google Play services', 36, 'RM'],
   ];
   const real = ['Alarms', 'Android', 'Audiobooks', 'Books', 'DCIM', 'DCIM/Camera', 'Documents', 'Documents/Eudic', 'Download', 'Download/Quark',
@@ -40,7 +40,7 @@
     const a = cmd.replace(/^sh \S+sirm\.sh /, '').match(/'[^']*'|\S+/g).map((x) => x.replace(/^'|'$/g, ''));
     const [c, ...args] = a;
     switch (c) {
-      case 'status': return `CONFIG_EXISTS=1\nCONFIG_SHA=${sha(fs.config)}\nSERVER_PID=${fs.pid || ''}\nSERVER_VERSION=355\nSDK=37\nZYGISK_MODULE=1\nZYGISK_VERSION=v29.0.1\n`;
+      case 'status': return `CONFIG_EXISTS=1\nCONFIG_SHA=${sha(fs.config)}\nSERVER_PID=${fs.pid || ''}\nSERVER_VERSION=355\nSDK=37\nZYGISK_MODULE=1\nZYGISK_VERSION=v29.0.1\nNOTIFY=${fs.notify}\nWATCH_PID=${fs.watch}\n`;
       case 'read': return `SHA=${sha(fs.config)}\n${fs.config}`;
       case 'apps': return apps.map((x) => [x[0], x[1], x[2], x[3], x[5], x[6] || '-', '2026-11-0' + (x[2] % 9 + 1) + ' 10:00:00', '2026-11-2' + (x[2] % 7) + ' 12:00:00'].join('\t')).join('\n') + '\n';
       case 'appinfo': return args.map((p) => `MANAGE=${p} ${p === 'pl.solidexplorer2' ? 'allow' : 'default'}`).join('\n') + '\n';
@@ -71,9 +71,15 @@
         fs.backups.unshift([`/data/adb/storage_isolation_rule_manager/backups/configuration-r${Date.now()}.json`, fs.config, Date.now()]);
         fs.config = b[1]; return 'OK=1\n';
       }
+      case 'new-apps': return fs.fresh.map((p) => `NEW=${p}`).join('\n') + '\n';
+      case 'new-apps-clear': fs.fresh = args.length ? fs.fresh.filter((p) => !args.includes(p)) : []; return 'OK=1\n';
+      case 'notify': fs.notify = args[0] === 'on' ? '1' : '0'; fs.watch = fs.notify === '1' ? '777' : ''; return `NOTIFY=${fs.notify}\nWATCH_PID=${fs.watch}\n`;
+      case 'watch-start': fs.watch = fs.notify === '1' ? '777' : ''; return `WATCH_PID=${fs.watch}\n`;
       default: return `ERROR=unknown ${c}\n`;
     }
   }
+  // __mock.install('com.example.app', 'Label') simulates an install seen by the watcher.
+  fs.install = (pkg, label) => { apps.push(['user', pkg, 10500 + apps.length, '-', label, 36, 'RW']); fs.fresh.push(pkg); };
   window.__mock = fs;
   window.ksu = {
     exec(cmd, opts, cb) { setTimeout(() => { const out = run(cmd); window[cb](out.includes('ERROR=') ? 1 : 0, out, ''); }, cmd.includes('restart') ? 400 : 40); },

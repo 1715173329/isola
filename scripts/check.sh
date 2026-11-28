@@ -10,7 +10,7 @@ bad() { printf 'FAIL: %s\n' "$1"; fail=1; }
 
 step "shellcheck (module scripts as POSIX sh; warnings and errors fail)"
 if command -v shellcheck >/dev/null 2>&1; then
-  shellcheck -S warning -s sh module/customize.sh module/action.sh module/bin/sirm.sh || bad shellcheck-module
+  shellcheck -S warning -s sh module/customize.sh module/action.sh module/service.sh module/bin/sirm.sh || bad shellcheck-module
   shellcheck -S warning build.sh scripts/check.sh || bad shellcheck-tools
 else
   echo "skip: shellcheck not installed"

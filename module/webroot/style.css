@@ -199,6 +199,13 @@ p { margin: 0; }
 .mi { display: flex; align-items: center; gap: 12px; width: 100%; height: 48px; padding: 0 16px; font-size: 15px; }
 .mi:active { background: var(--card2); }
 .mchk { width: 20px; height: 20px; color: var(--accent); flex: none; }
+.msep { display: block; height: 1px; margin: 8px 0; background: var(--card2); }
+.ghead { display: flex; align-items: center; justify-content: space-between; }
+.ghead .tbtn { margin: 14px 4px 0 0; }
+.ptr { position: fixed; z-index: 15; left: 50%; top: calc(var(--top) + 128px); width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; background: var(--card); color: var(--text2); box-shadow: 0 2px 10px rgba(0, 0, 0, .18); opacity: 0; transform: translate(-50%, -40px); pointer-events: none; }
+.ptr .i { width: 22px; height: 22px; }
+.ptr.ready, .ptr.spin { color: var(--accent); }
+.ptr.spin .i { animation: spin .8s linear infinite; }
 .mlabel { display: block; font-size: 12px; font-weight: 650; color: var(--text2); padding: 12px 16px 4px; }
 
 .snack { position: fixed; left: 16px; right: 16px; bottom: calc(24px + var(--bottom)); z-index: 30; max-width: 528px; margin: 0 auto; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 6px 6px 18px; border-radius: 16px; background: var(--inv); color: var(--on-inv); font-size: 14px; line-height: 20px; box-shadow: 0 4px 14px rgba(0, 0, 0, .22); animation: rise .2s cubic-bezier(.2, 0, 0, 1); }
