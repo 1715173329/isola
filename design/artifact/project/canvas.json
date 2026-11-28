@@ -1,0 +1,45 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-11-27T12:00:00Z"},
+  "title": "Storage Isolation Rule Manager · 2.0 重设计 · 设计稿",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 390, "h": 844, "title": "Prototype (try it)", "is_interactive": true},
+    "S1-List.dc.html": {"x": 0, "y": 1300, "w": 390, "h": 844, "title": "S1 List"},
+    "S2-App.dc.html": {"x": 470, "y": 1300, "w": 390, "h": 960, "title": "S2 App page"},
+    "S3-CanSee.dc.html": {"x": 940, "y": 1300, "w": 390, "h": 1500, "title": "S3 Shared folders · Choose"},
+    "S4-Preview.dc.html": {"x": 1410, "y": 1300, "w": 390, "h": 844, "title": "S4 Shared folders · Preview"},
+    "S5-Exports.dc.html": {"x": 1880, "y": 1300, "w": 390, "h": 844, "title": "S5 Exports"},
+    "S6-ExportEditor.dc.html": {"x": 2350, "y": 1300, "w": 390, "h": 844, "title": "S6 Export editor"},
+    "S7-Server.dc.html": {"x": 2820, "y": 1300, "w": 390, "h": 844, "title": "S7 Server sheet"},
+    "St-Loading.dc.html": {"x": 0, "y": 3150, "w": 390, "h": 844, "title": "Loading"},
+    "St-First.dc.html": {"x": 470, "y": 3150, "w": 390, "h": 844, "title": "First run"},
+    "St-Applying.dc.html": {"x": 940, "y": 3150, "w": 390, "h": 844, "title": "Applying + Undo"},
+    "St-Stopped.dc.html": {"x": 1410, "y": 3150, "w": 390, "h": 844, "title": "Server stopped"},
+    "St-Conflict.dc.html": {"x": 1880, "y": 3150, "w": 390, "h": 844, "title": "Changed elsewhere"},
+    "St-Failed.dc.html": {"x": 2350, "y": 3150, "w": 390, "h": 844, "title": "Apply failed"},
+    "St-Missing.dc.html": {"x": 2820, "y": 3150, "w": 390, "h": 844, "title": "Storage Isolation missing"},
+    "D-List.dc.html": {"x": 0, "y": 4340, "w": 390, "h": 844, "title": "Dark · List"},
+    "D-App.dc.html": {"x": 470, "y": 4340, "w": 390, "h": 960, "title": "Dark · App page"},
+    "D-CanSee.dc.html": {"x": 940, "y": 4340, "w": 390, "h": 1500, "title": "Dark · Shared folders"},
+    "D-Server.dc.html": {"x": 1410, "y": 4340, "w": 390, "h": 844, "title": "Dark · Server sheet"},
+    "Logo.dc.html": {"x": 0, "y": 6190, "w": 1240, "h": 620, "title": "Logo directions"}
+  },
+  "order": [
+    "Main.dc.html",
+    "S1-List.dc.html", "S2-App.dc.html", "S3-CanSee.dc.html", "S4-Preview.dc.html", "S5-Exports.dc.html", "S6-ExportEditor.dc.html", "S7-Server.dc.html",
+    "St-Loading.dc.html", "St-First.dc.html", "St-Applying.dc.html", "St-Stopped.dc.html", "St-Conflict.dc.html", "St-Failed.dc.html", "St-Missing.dc.html",
+    "D-List.dc.html", "D-App.dc.html", "D-CanSee.dc.html", "D-Server.dc.html",
+    "Logo.dc.html"
+  ],
+  "notes": {
+    "t-proto": {"x": 0, "y": -300, "text": "Rule Manager 2.0 · interactive prototype", "kind": "title1", "maxW": 1600},
+    "howto": {"x": 470, "y": 0, "w": 380, "text": "Press Play on the prototype, then try:\n• flip a switch in the list (Undo appears)\n• tap WeChat → Shared folders → tap folders, open Pictures, switch to Preview\n• Exports → add the suggested export or a new one\n• tap the status pill for the server sheet\n\nTweaks: screen, scenario (loading, stopped, failed…), dark.", "fill": "teal", "size": "m"},
+    "t-screens": {"x": 0, "y": 1000, "text": "Screens", "kind": "title1", "maxW": 3210},
+    "t-states": {"x": 0, "y": 2850, "text": "States", "kind": "title1", "maxW": 3210},
+    "t-dark": {"x": 0, "y": 4040, "text": "Dark", "kind": "title1", "maxW": 1800},
+    "t-logo": {"x": 0, "y": 5890, "text": "Logo directions (pick one)", "kind": "title1", "maxW": 1240}
+  },
+  "designSystems": []
+}

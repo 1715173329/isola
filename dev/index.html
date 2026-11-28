@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- Desktop preview: the real webroot page with a mocked window.ksu. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Isolation Rules (mock)</title></head>
+<body><script>
+fetch('../module/webroot/index.html').then(r => r.text()).then(async html => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  document.head.innerHTML = doc.head.innerHTML.replace('href="style.css"', 'href="../module/webroot/style.css"');
+  document.body.innerHTML = doc.body.innerHTML.replace(/<script[^>]*><\/script>/g, '');
+  window.__SAMPLE__ = await fetch('sample-configuration.json').then(r => r.text());
+  for (const src of ['mock.js', '../module/webroot/app.js']) {
+    await new Promise(res => { const s = document.createElement('script'); s.src = src; s.onload = res; document.body.append(s); });
+  }
+  // Optional scripted taps for screenshots, e.g. #tap=open:com.tencent.mm,go:folders
+  const hp = new URLSearchParams(location.hash.slice(1));
+  const w = Number(hp.get('w'));
+  if (w) {
+    // Narrow the centred phone frame to w CSS px (for fixed-size screenshots).
+    const st = document.createElement('style');
+    st.textContent = `.app,.ovl{max-width:${w}px!important}.snack{max-width:${w - 32}px!important}`;
+    document.head.append(st);
+  }
+  const taps = hp.get('tap');
+  for (const t of taps ? taps.split(',') : []) {
+    await new Promise(res => setTimeout(res, 700));
+    const [a, v] = t.split(':');
+    const el = document.querySelector(v ? `[data-a="${a}"][data-v="${v}"]` : `[data-a="${a}"]`);
+    if (el) el.click();
+  }
+  await new Promise(res => setTimeout(res, 600));
+  document.getAnimations().forEach(x => { try { if (x.effect.getTiming().iterations !== Infinity) x.finish(); } catch (_) {} });
+});
+</script></body></html>

@@ -1,0 +1,70 @@
+# Isola agent contract
+
+## Purpose and precedence
+- A KernelSU Next module with a WebUI that edits the rule file of Storage
+  Isolation (by RikkaApps) on Android 17, where the official app shows an empty
+  app list. The user's current request comes first, then this file, then the
+  documents it points to.
+
+## Authority
+- Inspect, review, and plan requests are read-only. Change requests authorize
+  scoped local edits and running `./scripts/check.sh`.
+- Each of these needs explicit approval every time:
+  - creating a remote, pushing, or publishing a release;
+  - installing the module on a device (`adb push`, `ksud module install`);
+  - restarting the Storage Isolation server or force-stopping apps;
+  - any write under `/data/adb` on a device;
+  - deleting files or rewriting history.
+
+  A connected device or a root shell is not permission.
+
+## Product invariants
+- Only edit `/data/adb/storage-isolation/configuration.json` and control the
+  server. Never patch or replace Rikka's server, app, or Zygisk module.
+- Keep the file compatible with the official app: write back every field you do
+  not edit, unchanged and in the same order.
+- Every write does a SHA conflict check, takes a backup first, writes a temp file
+  and renames it, and keeps `root:root`, mode `600` and the original SELinux label.
+- Never ship Rikka code, layouts, strings, or assets, decompiled or otherwise.
+- Never commit real device configs, backups, or personal app lists. `dev/` and
+  the docs use fictional data. `backups/` is git-ignored.
+- The module makes no network requests and collects no telemetry.
+
+## Stack rules
+- Backend scripts (`module/bin/sirm.sh`, `customize.sh`, `action.sh`) run under
+  Android's `/system/bin/sh` (mksh). Write POSIX sh: no bash-isms, no `jq`.
+- The WebUI (`module/webroot/`) is plain HTML, CSS, and JS. It has no external
+  resources and no build step, and reaches the backend only through
+  `window.ksu.exec`.
+- Every release zip bumps `version` and `versionCode` in `module/module.prop`.
+- Code, comments, and docs are in English.
+
+## Workflow and artifacts
+- Project profile: `docs/agents/project-profile.md`. Read it before choosing
+  commands, artifact locations, or terminology. Skipping it brings back defaults
+  that don't fit this project.
+- Requirements: `docs/REQUIREMENTS.md`. Read it before adding or cutting a
+  feature. It holds the feature inventory and the IDs (A1–J2) that the design and
+  plans cite. Skipping it loses parity with the official app.
+- Design: `design/DESIGN-DRAFT.md` (screens S1–S8, and the rules for controls,
+  copy, and alignment), with the design canvas sources in `design/artifact/`.
+  Read both before changing the WebUI. Skipping them brings back patterns the
+  owner rejected, such as divider lines, long copy, and uneven buttons.
+- Decisions, plans, and evidence go to the Locations listed in the profile.
+  Update those files rather than keeping decisions only in conversation.
+
+## Validation
+- Run `./scripts/check.sh` before reporting a change complete.
+- Name what it does not cover:
+  - the WebUI running on the phone;
+  - the server's "Added package" lines in logcat;
+  - mounts in `/proc/<pid>/mountinfo`.
+
+  Device checks follow the Authority rules.
+
+## Git
+- The base branch is `main`. Do feature work on a branch. Commit only when asked.
+
+## Maintenance
+- Keep this file for durable rules. Status goes to the progress Location in the
+  profile. A recurring failure becomes the smallest durable rule here.

@@ -1,0 +1,23 @@
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Local secrets and logs
+.env
+.env.*
+!.env.example
+*.log
+
+# Build output (build.sh writes the module zip here)
+dist/
+
+# Real device configs and backups: personal data, never commit
+backups/
+# Superseded v1 prototype; it holds a real app list
+design/prototype.html
+
+# Host-local agent settings
+.claude/settings.local.json

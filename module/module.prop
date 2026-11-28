@@ -1,0 +1,6 @@
+id=storage_isolation_rule_manager
+name=Isola
+version=v2.0.0
+versionCode=200
+author=Nongfsq
+description=WebUI for Storage Isolation (by RikkaApps) rules on Android 17: isolate apps, choose shared folders, export files. Every change is verified in the server log and can be undone.

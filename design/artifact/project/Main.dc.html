@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rule Manager prototype</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400..700&amp;family=Roboto+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#00696B}a:hover{color:#004F50}
+.th-light{--bg:#F4F7F6;--card:#FFFFFF;--card2:#E7EEEC;--fill:#D5E0DD;--text:#151D1B;--text2:#45524E;--text3:#5B6864;--accent:#00696B;--on-accent:#FFFFFF;--acc-c:#B5EDEA;--on-acc-c:#002020;--warn:#7A4A00;--warn-c:#FFE0B8;--err:#B3261E;--err-c:#FFDAD6;--inv:#29322F;--on-inv:#ECF2EF;--inv-acc:#80D5D3;--scrim:rgba(8,16,14,.38)}
+.th-dark{--bg:#0E1513;--card:#182120;--card2:#222C2A;--fill:#34413E;--text:#DEE4E1;--text2:#BAC6C2;--text3:#97A39F;--accent:#80D5D3;--on-accent:#003736;--acc-c:#00504F;--on-acc-c:#A6F0EE;--warn:#FFB95C;--warn-c:#4A3000;--err:#FFB4AB;--err-c:#690005;--inv:#DEE4E1;--on-inv:#1B2321;--inv-acc:#00696B;--scrim:rgba(0,0,0,.55)}
+.app *{box-sizing:border-box}
+:where(.app button){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+.app button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app button:disabled{opacity:.38;cursor:default}
+.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.i.s{width:20px;height:20px}
+.i.xs{width:16px;height:16px}
+.screen{display:flex;flex-direction:column;height:100%;animation:enter .22s cubic-bezier(.2,0,0,1)}
+.scroll{flex:1;min-height:0;overflow-y:auto;padding:0 16px 120px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.top{padding:16px 16px 4px;display:flex;flex-direction:column;gap:16px}
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
+.h1{margin:0;font-size:28px;line-height:34px;font-weight:650;letter-spacing:-.4px}
+.h2{margin:0;font-size:22px;line-height:28px;font-weight:650;letter-spacing:-.2px}
+.bar{display:flex;align-items:center;gap:4px;padding:12px 16px 4px 4px;min-height:68px}
+.bar-t{display:flex;flex-direction:column;min-width:0;flex:1}
+.bar-title{font-size:20px;line-height:26px;font-weight:650}
+.bar-sub{font-size:13px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:48px;height:48px;border-radius:24px;display:grid!important;place-items:center;flex:none;color:var(--text2)}
+.ib:active{background:var(--card2)}
+.ib.sm{width:44px;height:44px;border-radius:22px}
+.ib-sp{width:44px;flex:none}
+.pill{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 12px;border-radius:18px;background:var(--card2);color:var(--text);font-size:14px;font-weight:600;flex:none;transition:background-color .2s,color .2s}
+.pill.sm{height:32px;font-size:13px;padding:0 12px 0 10px}
+.pdot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+.pchk{display:none!important;width:16px;height:16px;stroke-width:2.6}
+.pill.applying .pdot{width:12px;height:12px;background:transparent;border:2px solid var(--accent);border-right-color:transparent;animation:spin .8s linear infinite}
+.pill.applied{background:var(--acc-c);color:var(--on-acc-c)}
+.pill.applied .pdot{display:none}
+.pill.applied .pchk{display:block!important}
+.pill.error{background:var(--err-c);color:var(--err)}
+.pill.error .pdot{background:var(--err)}
+.pill.stopped{background:var(--warn-c);color:var(--warn)}
+.pill.stopped .pdot{background:var(--warn)}
+.pill.loading .pdot{background:var(--text3)}
+.search{display:flex;align-items:center;gap:12px;height:52px;padding:0 4px 0 16px;border-radius:26px;background:var(--card2);color:var(--text2)}
+.search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:16px;color:var(--text)}
+.search input::placeholder{color:var(--text3)}
+.glabel{display:block;font-size:13px;font-weight:600;letter-spacing:.2px;color:var(--text2);padding:24px 16px 8px}
+.group{display:flex;flex-direction:column;border-radius:24px;overflow:hidden;background:var(--card);padding:4px 0}
+.row{display:flex;align-items:center;gap:8px;min-height:64px;padding:0 16px 0 0;width:100%;transition:background-color .12s}
+.row.nav{gap:14px;padding:10px 12px 10px 16px;min-height:68px}
+.row.nav:active,.row-main:active{background:var(--card2)}
+.row.col{flex-direction:column;align-items:stretch;gap:12px;padding:14px 16px 16px}
+.row.static{gap:14px;padding:10px 16px;min-height:60px}
+.row.fold{padding-right:4px}
+.row-h{display:flex;align-items:center;gap:14px}
+.row-main{flex:1;min-width:0;display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 0 10px 16px;transition:background-color .12s}
+.row.orphan .tile{background:var(--fill)!important;color:var(--text2)}
+.row.orphan .rn{color:var(--text2)}
+.tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#FFFFFF;font-weight:650;font-size:17px;flex:none}
+.tile.lg{width:56px;height:56px;border-radius:18px;font-size:24px}
+.rt{display:flex;flex-direction:column;min-width:0;flex:1}
+.rn{font-size:16px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs{font-size:13px;line-height:18px;color:var(--text2);overflow:hidden;text-overflow:ellipsis}
+.rs.warn{color:var(--warn)}
+.rs.dim,.rs.off,.rs.locked{color:var(--text3)}
+.rs.on,.rs.via,.rs.inherit{color:var(--accent)}
+.chev{color:var(--text3)}
+.isw{position:relative;width:56px;height:32px;border-radius:16px;background:var(--fill);flex:none;transition:background-color .18s}
+.isw .knob{position:absolute;top:8px;left:8px;width:16px;height:16px;border-radius:50%;background:var(--text3);display:grid;place-items:center;transition:left .18s cubic-bezier(.3,1.4,.5,1),top .18s cubic-bezier(.3,1.4,.5,1),width .18s cubic-bezier(.3,1.4,.5,1),height .18s cubic-bezier(.3,1.4,.5,1),background-color .18s}
+.isw .knob .i{width:15px;height:15px;stroke-width:2.4;opacity:0;transition:opacity .14s}
+.isw.on{background:var(--accent)}
+.isw.on .knob{left:28px;top:4px;width:24px;height:24px;background:var(--on-accent);color:var(--accent)}
+.isw.paused{background:var(--acc-c);box-shadow:inset 0 0 0 2px var(--accent)}
+.isw.paused .knob{left:28px;top:4px;width:24px;height:24px;background:var(--accent);color:var(--on-accent)}
+.isw.on .knob .i,.isw.paused .knob .i{opacity:1}
+.isw.lg{width:64px;height:38px;border-radius:19px}
+.isw.lg .knob{top:10px;left:10px;width:18px;height:18px}
+.isw.lg.on .knob,.isw.lg.paused .knob{left:32px;top:5px;width:28px;height:28px}
+.isw.lg .knob .i{width:17px;height:17px}
+.sw{position:relative;width:52px;height:32px;border-radius:16px;background:var(--fill);flex:none;transition:background-color .15s}
+.sw .sw-k{position:absolute;top:8px;left:8px;width:16px;height:16px;border-radius:8px;background:var(--text3);transition:left .15s cubic-bezier(.3,1.3,.5,1),top .15s,width .15s,height .15s,border-radius .15s,background-color .15s}
+.sw.on{background:var(--accent)}
+.sw.on .sw-k{left:24px;top:4px;width:24px;height:24px;border-radius:12px;background:var(--on-accent)}
+.ficon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--card2);color:var(--text2);flex:none;transition:background-color .16s,color .16s}
+.ficon.on,.ficon.via,.ficon.inherit,.ficon.real,.ficon.mixed,.ficon.acc{background:var(--acc-c);color:var(--on-acc-c)}
+.ficon.locked,.ficon.off{color:var(--text3)}
+.ficon.on{background:var(--accent);color:var(--on-accent)}
+.ficon.partial{color:var(--accent)}
+.ex-to{display:flex;align-items:center;gap:6px;color:var(--text2)}
+.vis{width:44px;height:32px;border-radius:16px;display:grid;place-items:center;flex:none;transition:background-color .16s,color .16s}
+.vis.on{background:var(--accent);color:var(--on-accent)}
+.vis.via,.vis.inherit{background:var(--acc-c);color:var(--on-acc-c)}
+.vis.off{background:var(--card2);color:var(--text3)}
+.vis.partial{background:var(--card2);color:var(--accent)}
+.vis.locked{color:var(--text3)}
+.tag{width:68px;text-align:center;font-size:12px;font-weight:650;line-height:24px;border-radius:12px;flex:none;background:var(--card2);color:var(--text2)}
+.tag.real{background:var(--accent);color:var(--on-accent)}
+.tag.mixed{background:var(--acc-c);color:var(--on-acc-c)}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.qt{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:14px;border-radius:20px;background:var(--card);transition:background-color .16s,transform .1s}
+.qt:active{transform:scale(.97)}
+.qt.on{background:var(--acc-c);color:var(--on-acc-c)}
+.qt-ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--card2);color:var(--text2);transition:background-color .16s,color .16s}
+.qt.on .qt-ic{background:var(--accent);color:var(--on-accent)}
+.qt-t{font-size:15px;font-weight:650;line-height:20px}
+.qt-c{font-size:12px;line-height:16px;color:var(--text2)}
+.qt.on .qt-c{color:var(--on-acc-c)}
+.qt-chk{position:absolute;top:21px;right:14px;width:22px;height:22px;border-radius:11px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;transform:scale(0);transition:transform .16s cubic-bezier(.3,1.5,.5,1)}
+.qt.on .qt-chk{transform:scale(1)}
+.qt-chk .i{width:14px;height:14px;stroke-width:3}
+.tabs{display:flex;gap:4px;padding:4px;border-radius:24px;background:var(--card2);margin:4px 16px 4px}
+.tab{flex:1;height:40px;border-radius:20px;text-align:center!important;font-size:14px;font-weight:650;color:var(--text2);transition:background-color .18s,color .18s}
+.tab.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.seg{display:flex;gap:2px}
+.seg-b{flex:1;height:40px;border-radius:8px;background:var(--card2);text-align:center!important;font-size:14px;font-weight:600;color:var(--text2);transition:background-color .16s,color .16s}
+.seg-b.on{background:var(--accent);color:var(--on-accent)}
+.seg-b.first{border-radius:20px 8px 8px 20px}
+.seg-b.last{border-radius:8px 20px 20px 8px}
+.crumbs{display:flex;align-items:center;gap:2px;padding:22px 4px 8px;font-size:13px;font-weight:600;color:var(--text2)}
+.crumb{height:32px;padding:0 12px;border-radius:16px;background:var(--card2);font-size:13px;font-weight:650;color:var(--accent)!important}
+.crumb-cur{padding:0 6px;color:var(--text)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{height:32px;padding:0 12px;border-radius:10px;background:var(--card2);font-size:13px;font-weight:600;color:var(--text2)!important;display:inline-flex;align-items:center;gap:6px}
+.ahead{display:flex;align-items:center;gap:16px;padding-top:4px}
+.mono{font-family:'Roboto Mono',ui-monospace,monospace;font-size:13px;line-height:18px;overflow-wrap:anywhere}
+.ahead .mono{color:var(--text2)}
+.note{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:16px;margin-top:12px;font-size:14px;line-height:20px}
+.note.warn{background:var(--warn-c);color:var(--warn)}
+.note.info{background:var(--card2);color:var(--text2)}
+.hero{margin-top:20px;padding:20px 16px 16px;border-radius:28px;background:var(--card);display:flex;flex-direction:column;gap:12px;transition:background-color .2s,color .2s}
+.hero.on{background:var(--acc-c);color:var(--on-acc-c)}
+.hero-top{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px}
+.hero-t{font-size:22px;font-weight:650;line-height:28px}
+.hero-s{font-size:14px;line-height:20px;color:var(--text2);margin:0}
+.hero.on .hero-s{color:var(--on-acc-c)}
+.hero-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px}
+.live{margin:0;font-size:14px;font-weight:500;line-height:20px}
+.opt-r{min-height:60px;padding:10px 16px!important;gap:12px;text-align:left}
+.opt-r .mchk{margin-left:auto}
+.pbtn{height:36px;padding:0 16px;border-radius:18px;background:var(--card)!important;color:var(--text)!important;font-size:14px;font-weight:650;display:inline-flex;align-items:center;gap:6px;flex:none}
+.tbtn{height:40px;padding:0 14px;border-radius:20px;display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:650;color:var(--accent)!important;flex:none}
+.tbtn:active{background:var(--card2)}
+.hero.on .tbtn{color:var(--on-acc-c)!important}
+.em{font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--card2);color:var(--text2);margin-left:6px;letter-spacing:.3px;vertical-align:2px}
+.banner{display:flex;align-items:center;gap:12px;padding:14px 6px 14px 16px;border-radius:20px;margin-top:12px}
+.banner .rn{font-weight:650;white-space:normal}
+.banner.warn{background:var(--warn-c);color:var(--warn)}
+.banner.warn .rs{color:var(--warn)}
+.banner.acc{background:var(--acc-c);color:var(--on-acc-c)}
+.banner.acc .rs{color:var(--on-acc-c)}
+.banner .tbtn{color:inherit!important}
+.sugg{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px;min-height:68px;border-radius:24px;background:var(--acc-c);color:var(--on-acc-c)}
+.sugg .fbtn{margin-top:0;align-self:center}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.3px}
+.sugg-t{font-size:15px;line-height:21px}
+.fbtn{height:44px;padding:0 20px;border-radius:22px;background:var(--accent)!important;color:var(--on-accent)!important;font-size:14px;font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:8px;align-self:flex-start;margin-top:8px}
+.tonal{height:48px;padding:0 20px;border-radius:24px;background:var(--card2)!important;color:var(--text)!important;font-size:15px;font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:12px}
+.tonal.wide{width:100%}
+.erow{padding:14px 4px 14px 16px;gap:8px}
+.ex{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ex-l{font-size:12px;line-height:16px;color:var(--text2)}
+.ex-arrow{color:var(--text3);margin:3px 0}
+.ovl{position:absolute;top:0;left:0;right:0;bottom:0;z-index:20}
+.scrim{position:absolute;top:0;left:0;width:100%;height:100%;background:var(--scrim)!important;animation:fade .2s}
+.scrim.clear{background:transparent!important;animation:none}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:92%;overflow-y:auto;padding:4px 16px 32px;border-radius:28px 28px 0 0;background:var(--bg);animation:up .28s cubic-bezier(.05,.7,.1,1);scrollbar-width:none}
+.grab{display:block;width:32px;height:4px;border-radius:2px;background:var(--fill);margin:10px auto 14px}
+.sv-head{display:flex;align-items:center;justify-content:space-between;padding:0 4px 14px}
+.card{background:var(--card);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:14px;line-height:20px}
+.kv-k{color:var(--text2)}
+.kv-v{text-align:right;font-weight:600}
+.ons{display:flex;flex-wrap:wrap;gap:8px}
+.on-chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px 0 8px;border-radius:16px;background:var(--card);font-size:13px;color:var(--text2)}
+.on-chip .i{color:var(--accent)}
+.field{display:flex;flex-direction:column;gap:2px;width:100%;padding:12px 16px;border-radius:16px;background:var(--card);margin-top:8px}
+.fv{font-size:16px;line-height:22px;font-family:'Roboto Mono',ui-monospace,monospace}
+.field.empty .fv{color:var(--text3);font-family:inherit}
+.field.open{box-shadow:inset 0 0 0 2px var(--accent)}
+.opts{max-height:232px;overflow-y:auto;margin-top:4px;border-radius:16px;background:var(--card);padding:4px}
+.opt{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border-radius:12px;color:var(--text2)!important}
+.opt.on{background:var(--acc-c);color:var(--on-acc-c)!important}
+.opt .mono{color:var(--text)}
+.opt.on .mono{color:var(--on-acc-c)}
+.acts{display:flex;gap:8px;margin-top:20px}
+.acts .fbtn,.acts .tonal{flex:1;margin-top:0;height:48px;border-radius:24px}
+.hint{font-size:14px;line-height:20px;color:var(--text2);margin:12px 4px 0}
+.hint.center{text-align:center;margin-top:28px}
+.hint.amber{color:var(--warn)}
+.foot{font-size:13px;line-height:18px;color:var(--text2);padding:10px 8px 0;margin:0}
+.menu{position:absolute;top:138px;right:20px;width:244px;padding:8px 0;border-radius:20px;background:var(--card);box-shadow:0 8px 28px rgba(0,0,0,.2);animation:pop .16s cubic-bezier(.2,0,0,1);transform-origin:top right}
+.mi{display:flex;align-items:center;gap:12px;width:100%;height:48px;padding:0 16px;font-size:15px}
+.mi:active{background:var(--card2)}
+.mchk{width:20px;height:20px;color:var(--accent);flex:none}
+.mlabel{display:block;font-size:12px;font-weight:650;color:var(--text2);padding:12px 16px 4px}
+.snack{position:absolute;left:16px;right:16px;bottom:24px;z-index:30;display:flex;align-items:center;gap:8px;min-height:52px;padding:6px 6px 6px 18px;border-radius:16px;background:var(--inv);color:var(--on-inv);font-size:14px;line-height:20px;box-shadow:0 4px 14px rgba(0,0,0,.22);animation:rise .2s cubic-bezier(.2,0,0,1)}
+.snack-t{flex:1;min-width:0;padding:8px 0}
+.snack-b{height:40px;padding:0 14px;border-radius:20px;color:var(--inv-acc)!important;font-weight:700;font-size:14px;flex:none}
+.skr{display:flex;align-items:center;gap:14px;min-height:64px;padding:0 16px}
+.skb{display:block;border-radius:8px;background:linear-gradient(90deg,var(--card2) 25%,var(--fill) 50%,var(--card2) 75%);background-size:300% 100%;animation:sh 1.6s ease-in-out infinite}
+.center{align-items:center;justify-content:center;text-align:center;padding:32px;gap:12px}
+.mk-o{fill:none;stroke:var(--accent);stroke-width:4}
+.mk-i{fill:var(--accent)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes enter{from{opacity:0;transform:translateX(16px)}}
+@keyframes up{from{transform:translateY(100%)}}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{from{opacity:0;transform:scale(.92)}}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+@keyframes sh{from{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion: reduce){.app *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</helmet>
+<div class="app {{themeCls}}" style="width: 390px; height: {{h}}px; position: relative; overflow: hidden; background: var(--bg); color: var(--text); font-family: 'Roboto Flex', Roboto, system-ui, sans-serif; font-size: 16px; line-height: 22px">
+
+<sc-if value="{{missing}}" hint-placeholder-val="{{false}}">
+<div class="screen center">
+<svg viewBox="0 0 48 48" aria-hidden="true" style="width: 72px; height: 72px"><rect x="5" y="5" width="38" height="38" rx="12" class="mk-o"></rect><rect x="21" y="21" width="15" height="15" rx="5" class="mk-i"></rect></svg>
+<h2 class="h2" style="margin-top: 8px">Storage Isolation not found</h2>
+<p class="hint" style="margin: 0">Install it and open it once.</p>
+<button class="tonal" onClick="{{checkAgain}}"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.restart}}"></path></svg>Check again</button>
+</div>
+</sc-if>
+
+<sc-if value="{{isList}}" hint-placeholder-val="{{true}}">
+<div class="screen">
+<header class="top">
+<div class="top-row">
+<h1 class="h1">Storage isolation</h1>
+<span style="display: flex; align-items: center; flex: none"><sc-if value="{{showPill}}" hint-placeholder-val="{{false}}"><button class="pill {{pillCls}}" onClick="{{pillClick}}" aria-label="Server: {{pillText}}"><span class="pdot"></span><svg class="i pchk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.check}}"></path></svg><span>{{pillText}}</span></button></sc-if><sc-if value="{{noPill}}" hint-placeholder-val="{{true}}"><button class="ib" style="margin-right: -12px" aria-label="Server and backups" onClick="{{openServer}}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.server}}"></path></svg></button></sc-if></span>
+</div>
+<div class="search">
+<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.search}}"></path></svg>
+<input value="{{query}}" onChange="{{onQuery}}" placeholder="Search apps" aria-label="Search apps">
+<sc-if value="{{hasQuery}}" hint-placeholder-val="{{false}}"><button class="ib sm" aria-label="Clear search" onClick="{{clearQuery}}"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.close}}"></path></svg></button></sc-if>
+<button class="ib sm" aria-label="Filter and sort" aria-expanded="{{menu}}" onClick="{{toggleMenu}}"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.tune}}"></path></svg></button>
+</div>
+</header>
+<main class="scroll">
+
+<sc-if value="{{bStopped}}" hint-placeholder-val="{{false}}">
+<section class="banner warn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.warn}}"></path></svg><div class="rt"><span class="rn">Server stopped</span><span class="rs">Rules apply when it starts.</span></div><button class="tbtn" onClick="{{startServer}}">Start</button></section>
+</sc-if>
+<sc-if value="{{bConflict}}" hint-placeholder-val="{{false}}">
+<section class="banner warn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.warn}}"></path></svg><div class="rt"><span class="rn">Rules changed elsewhere</span><span class="rs">Nothing was overwritten.</span></div><button class="tbtn" onClick="{{reload}}">Reload</button></section>
+</sc-if>
+
+<sc-if value="{{loading}}" hint-placeholder-val="{{false}}">
+<span class="glabel">Isolated</span>
+<div class="group">
+<sc-for list="{{skel}}" as="k" hint-placeholder-count="6">
+<div class="skr"><span class="skb" style="width: 40px; height: 40px; border-radius: 12px"></span><span style="display: flex; flex-direction: column; gap: 8px; flex: 1"><span class="skb" style="width: {{k.w1}}; height: 14px"></span><span class="skb" style="width: {{k.w2}}; height: 10px"></span></span><span class="skb" style="width: 56px; height: 32px; border-radius: 16px"></span></div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{firstHint}}" hint-placeholder-val="{{false}}">
+<section class="banner acc"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.shield}}"></path></svg><div class="rt"><span class="rn">Flip a switch to isolate an app</span></div></section>
+</sc-if>
+
+<sc-if value="{{showGroups}}" hint-placeholder-val="{{true}}">
+<sc-if value="{{hasIsoGroup}}" hint-placeholder-val="{{true}}">
+<span class="glabel">Isolated · {{isoCount}}</span>
+<div class="group">
+<sc-for list="{{isoRows}}" as="a" hint-placeholder-count="5">
+<div class="row {{a.rowCls}}">
+<button class="row-main" onClick="{{a.open}}"><span class="tile" style="background: {{a.color}}">{{a.letter}}</span><span class="rt"><span class="rn">{{a.name}}</span><sc-if value="{{a.hasSub}}" hint-placeholder-val="{{true}}"><span class="rs {{a.subCls}}" style="white-space: nowrap">{{a.sub}}</span></sc-if></span></button>
+<button class="isw {{a.swCls}}" role="switch" aria-checked="{{a.checked}}" aria-label="Isolate {{a.name}}" onClick="{{a.toggle}}"><span class="knob"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{a.knobIcon}}"></path></svg></span></button>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<span class="glabel">Apps</span>
+<div class="group">
+<sc-for list="{{otherRows}}" as="a" hint-placeholder-count="6">
+<div class="row {{a.rowCls}}">
+<button class="row-main" onClick="{{a.open}}"><span class="tile" style="background: {{a.color}}">{{a.letter}}</span><span class="rt"><span class="rn">{{a.name}}</span><sc-if value="{{a.hasSub}}" hint-placeholder-val="{{false}}"><span class="rs {{a.subCls}}" style="white-space: nowrap">{{a.sub}}</span></sc-if></span></button>
+<button class="isw {{a.swCls}}" role="switch" aria-checked="{{a.checked}}" aria-label="Isolate {{a.name}}" onClick="{{a.toggle}}"><span class="knob"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{a.knobIcon}}"></path></svg></span></button>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{searching}}" hint-placeholder-val="{{false}}">
+<span class="glabel">{{resultLabel}}</span>
+<sc-if value="{{hasResults}}" hint-placeholder-val="{{true}}">
+<div class="group">
+<sc-for list="{{results}}" as="a" hint-placeholder-count="2">
+<div class="row {{a.rowCls}}">
+<button class="row-main" onClick="{{a.open}}"><span class="tile" style="background: {{a.color}}">{{a.letter}}</span><span class="rt"><span class="rn">{{a.name}}</span><sc-if value="{{a.hasSub}}" hint-placeholder-val="{{false}}"><span class="rs {{a.subCls}}" style="white-space: nowrap">{{a.sub}}</span></sc-if></span></button>
+<button class="isw {{a.swCls}}" role="switch" aria-checked="{{a.checked}}" aria-label="Isolate {{a.name}}" onClick="{{a.toggle}}"><span class="knob"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{a.knobIcon}}"></path></svg></span></button>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{noResults}}" hint-placeholder-val="{{false}}"><p class="hint center">No app matches “{{query}}”.</p></sc-if>
+</sc-if>
+
+</main>
+</div>
+</sc-if>
+
+<sc-if value="{{isApp}}" hint-placeholder-val="{{false}}">
+<div class="screen">
+<header class="bar">
+<button class="ib" aria-label="Back" onClick="{{goList}}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.back}}"></path></svg></button>
+<span class="bar-t"></span>
+<sc-if value="{{showPill}}" hint-placeholder-val="{{false}}"><button class="pill sm {{pillCls}}" onClick="{{pillClick}}" aria-label="Server: {{pillText}}"><span class="pdot"></span><svg class="i pchk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.check}}"></path></svg><span>{{pillText}}</span></button></sc-if>
+</header>
+<main class="scroll">
+<div class="ahead">
+<span class="tile lg" style="background: {{cur.color}}">{{cur.letter}}</span>
+<div class="rt"><h2 class="h2">{{cur.name}}</h2><span class="mono">{{cur.pkg}}</span></div>
+</div>
+<div class="chips">
+<button class="chip" aria-expanded="{{permInfo}}" onClick="{{togglePermInfo}}"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.key}}"></path></svg>{{cur.permLabel}} · API {{cur.api}}</button>
+<sc-if value="{{cur.hasShared}}" hint-placeholder-val="{{false}}"><span class="chip">Shared rule · {{cur.sharedCount}} apps</span></sc-if>
+</div>
+<sc-if value="{{permInfo}}" hint-placeholder-val="{{false}}"><p class="hint">{{cur.permText}}</p></sc-if>
+<sc-for list="{{cur.warns}}" as="w" hint-placeholder-count="0">
+<div class="note {{w.cls}}"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.warn}}"></path></svg><span>{{w.text}}</span></div>
+</sc-for>
+
+<section class="hero {{cur.heroCls}}">
+<div class="hero-top">
+<span class="hero-t">{{cur.heroTitle}}</span>
+<button class="isw lg {{cur.swCls}}" role="switch" aria-checked="{{cur.iso}}" aria-label="Isolate {{cur.name}}" onClick="{{cur.toggle}}"><span class="knob"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{cur.knobIcon}}"></path></svg></span></button>
+</div>
+<sc-if value="{{cur.hasShared}}" hint-placeholder-val="{{false}}"><p class="hero-s">Covers {{cur.sharedNames}}</p></sc-if>
+<sc-if value="{{cur.iso}}" hint-placeholder-val="{{true}}"><p class="live">{{cur.liveText}}</p></sc-if>
+</section>
+
+<sc-if value="{{cur.iso}}" hint-placeholder-val="{{true}}">
+<span class="glabel">Access</span>
+<div class="group">
+<button class="row nav" onClick="{{goFolders}}"><span class="ficon acc"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.eye}}"></path></svg></span><span class="rt"><span class="rn">Shared folders</span><span class="rs">{{cur.sees}}</span></span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.chev}}"></path></svg></button>
+<button class="row nav" onClick="{{goExport}}"><span class="ficon"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.export}}"></path></svg></span><span class="rt"><span class="rn">Exports</span><span class="rs">{{cur.exportSum}}</span></span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.chev}}"></path></svg></button>
+<button class="row nav" onClick="{{openProv}}"><span class="ficon"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.layers}}"></path></svg></span><span class="rt"><span class="rn">System providers</span><span class="rs">{{cur.provLabel}}</span></span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.chev}}"></path></svg></button>
+</div>
+</sc-if>
+</main>
+</div>
+</sc-if>
+
+<sc-if value="{{isFolders}}" hint-placeholder-val="{{false}}">
+<div class="screen">
+<header class="bar">
+<button class="ib" aria-label="Back" onClick="{{goApp}}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.back}}"></path></svg></button>
+<span class="bar-t"><span class="bar-title">Shared folders</span></span>
+<sc-if value="{{showPill}}" hint-placeholder-val="{{false}}"><button class="pill sm {{pillCls}}" onClick="{{pillClick}}" aria-label="Server: {{pillText}}"><span class="pdot"></span><svg class="i pchk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.check}}"></path></svg><span>{{pillText}}</span></button></sc-if>
+</header>
+<div class="tabs" role="tablist">
+<button class="tab {{tabChooseCls}}" role="tab" aria-selected="{{isChoose}}" onClick="{{segChoose}}">Choose</button>
+<button class="tab {{tabPreviewCls}}" role="tab" aria-selected="{{isPreview}}" onClick="{{segPreview}}">Preview</button>
+</div>
+<main class="scroll">
+
+<sc-if value="{{isChoose}}" hint-placeholder-val="{{true}}">
+<span class="glabel">Quick picks</span>
+<div class="tiles">
+<sc-for list="{{tiles}}" as="t" hint-placeholder-count="3">
+<button class="qt {{t.cls}}" aria-pressed="{{t.on}}" onClick="{{t.toggle}}"><span class="qt-ic"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.icon}}"></path></svg></span><span class="qt-t">{{t.title}}</span></button>
+</sc-for>
+</div>
+<sc-if value="{{atRoot}}" hint-placeholder-val="{{true}}"><span class="glabel">Real storage</span></sc-if>
+<sc-if value="{{inSub}}" hint-placeholder-val="{{false}}">
+<nav class="crumbs" aria-label="Folder path"><button class="crumb" onClick="{{upDir}}">Real storage</button><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.chev}}"></path></svg><span class="crumb-cur">{{dir}}</span></nav>
+</sc-if>
+<div class="group">
+<sc-for list="{{folders}}" as="f" hint-placeholder-count="8">
+<div class="row fold">
+<button class="row-main" onClick="{{f.toggle}}" aria-label="{{f.label}}"><span class="ficon {{f.cls}}"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{f.visIcon}}"></path></svg></span><span class="rt"><span class="rn">{{f.name}}</span><sc-if value="{{f.hasSub}}" hint-placeholder-val="{{false}}"><span class="rs {{f.cls}}">{{f.sub}}</span></sc-if></span></button>
+<sc-if value="{{f.hasKids}}" hint-placeholder-val="{{false}}"><button class="ib sm" aria-label="Open {{f.name}}" onClick="{{f.drill}}"><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.chev}}"></path></svg></button></sc-if>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{isPreview}}" hint-placeholder-val="{{false}}">
+<span class="glabel">{{cur.name}} sees</span>
+<div class="group">
+<sc-for list="{{preview}}" as="p" hint-placeholder-count="6">
+<div class="row static"><span class="ficon {{p.cls}}"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.folder}}"></path></svg></span><span class="rt"><span class="rn">{{p.name}}</span><sc-if value="{{p.hasSub}}" hint-placeholder-val="{{false}}"><span class="rs">{{p.sub}}</span></sc-if></span><span class="tag {{p.cls}}">{{p.tag}}</span></div>
+</sc-for>
+</div>
+<span class="glabel">Hidden · {{hiddenCount}} real folders</span>
+<p class="hint" style="margin-top: 0; padding: 0 12px">{{hiddenEx}}</p>
+</sc-if>
+
+</main>
+</div>
+</sc-if>
+
+<sc-if value="{{isExport}}" hint-placeholder-val="{{false}}">
+<div class="screen">
+<header class="bar">
+<button class="ib" aria-label="Back" onClick="{{goApp}}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.back}}"></path></svg></button>
+<span class="bar-t"><span class="bar-title">Exports</span><span class="bar-sub">{{cur.name}}</span></span>
+<sc-if value="{{showPill}}" hint-placeholder-val="{{false}}"><button class="pill sm {{pillCls}}" onClick="{{pillClick}}" aria-label="Server: {{pillText}}"><span class="pdot"></span><svg class="i pchk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.check}}"></path></svg><span>{{pillText}}</span></button></sc-if>
+</header>
+<main class="scroll">
+<sc-if value="{{hasSuggest}}" hint-placeholder-val="{{true}}">
+<span class="glabel">Suggested</span>
+<section class="sugg"><div class="ex"><span class="mono">{{sug.from}}</span><span class="rs" style="color: inherit">{{sug.what}}</span></div><button class="fbtn" onClick="{{addSuggest}}">Export</button></section>
+</sc-if>
+<span class="glabel">Private → real · {{exportCount}}</span>
+<sc-if value="{{hasExports}}" hint-placeholder-val="{{true}}">
+<div class="group">
+<sc-for list="{{exports}}" as="e" hint-placeholder-count="1">
+<div class="row erow">
+<div class="ex"><span class="mono">{{e.from}}</span><span class="ex-to"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.arrowR}}"></path></svg><span class="mono">{{e.to}}</span></span></div>
+<button class="sw {{e.swCls}}" role="switch" aria-checked="{{e.on}}" aria-label="Export {{e.from}}" onClick="{{e.toggle}}"><span class="sw-k"></span></button>
+<button class="ib sm" aria-label="Delete export {{e.from}}" onClick="{{e.remove}}"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.trash}}"></path></svg></button>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{noExports}}" hint-placeholder-val="{{false}}"><p class="hint" style="margin-top: 0; padding: 0 4px">No exports yet.</p></sc-if>
+<button class="tonal wide" onClick="{{openEditor}}"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.plus}}"></path></svg>New export</button>
+</main>
+</div>
+</sc-if>
+
+<sc-if value="{{hasEditor}}" hint-placeholder-val="{{false}}">
+<div class="ovl">
+<button class="scrim" aria-label="Close" onClick="{{closeEditor}}"></button>
+<section class="sheet" role="dialog" aria-label="New export">
+<span class="grab"></span>
+<h2 class="h2" style="padding: 0 4px 8px">New export</h2>
+<button class="field {{ed.fromCls}}" aria-expanded="{{ed.pickingFrom}}" onClick="{{ed.pickFrom}}"><span class="ex-l">From (private)</span><span class="fv">{{ed.fromText}}</span></button>
+<sc-if value="{{ed.pickingFrom}}" hint-placeholder-val="{{false}}"><div class="opts"><sc-for list="{{ed.fromOpts}}" as="o" hint-placeholder-count="3"><button class="opt {{o.cls}}" onClick="{{o.pick}}"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.folder}}"></path></svg><span class="mono">{{o.path}}</span></button></sc-for></div></sc-if>
+<button class="field {{ed.toCls}}" aria-expanded="{{ed.pickingTo}}" onClick="{{ed.pickTo}}"><span class="ex-l">To (real)</span><span class="fv">{{ed.toText}}</span></button>
+<sc-if value="{{ed.pickingTo}}" hint-placeholder-val="{{false}}"><div class="opts"><sc-for list="{{ed.toOpts}}" as="o" hint-placeholder-count="5"><button class="opt {{o.cls}}" onClick="{{o.pick}}"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.folder}}"></path></svg><span class="mono">{{o.path}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{ed.toVisible}}" hint-placeholder-val="{{false}}"><p class="hint amber">{{cur.name}} already sees the real {{ed.to}}. Not needed.</p></sc-if>
+<div class="acts"><button class="tonal" onClick="{{closeEditor}}">Cancel</button><button class="fbtn" disabled="{{ed.cantSave}}" onClick="{{saveEditor}}">Save</button></div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{server}}" hint-placeholder-val="{{false}}">
+<div class="ovl">
+<button class="scrim" aria-label="Close" onClick="{{closeServer}}"></button>
+<section class="sheet" role="dialog" aria-label="Server">
+<span class="grab"></span>
+<div class="sv-head"><h2 class="h2">Server</h2><button class="pill sm {{pillCls}}" onClick="{{pillClick}}" aria-label="Server: {{pillText}}"><span class="pdot"></span><svg class="i pchk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.check}}"></path></svg><span>{{pillText}}</span></button></div>
+<div class="card">
+<div class="kv"><span class="kv-k">Mode</span><span class="kv-v">Enhanced · v29.0.1</span></div>
+<div class="kv"><span class="kv-k">Core service</span><span class="kv-v">{{coreLine}}</span></div>
+<div class="kv"><span class="kv-k">Rules</span><span class="kv-v">{{ruleLine}}</span></div>
+<button class="tonal wide" style="margin-top: 4px" onClick="{{srvAct}}"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.restart}}"></path></svg>{{srvLabel}}</button>
+</div>
+<span class="glabel">Protections</span>
+<div class="group">
+<div class="row static"><span class="ficon acc"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.check}}"></path></svg></span><span class="rt"><span class="rn">Always on</span><span class="rs">Early start · Remount block · Preemption</span></span></div>
+</div>
+<span class="glabel">This page</span>
+<div class="group">
+<div class="row static"><span class="rt"><span class="rn">Show system apps</span></span><button class="sw {{sysCls}}" role="switch" aria-checked="{{sysApps}}" aria-label="Show system apps" onClick="{{toggleSys}}"><span class="sw-k"></span></button></div>
+<div class="row static"><span class="rt"><span class="rn">Restart apps after a change</span></span><button class="sw {{restartCls}}" role="switch" aria-checked="{{restartApps}}" aria-label="Restart apps after a change" onClick="{{toggleRestart}}"><span class="sw-k"></span></button></div>
+</div>
+<span class="glabel">Backups</span>
+<div class="group">
+<sc-for list="{{backups}}" as="b" hint-placeholder-count="4">
+<div class="row static" style="padding-right: 4px"><span class="ficon"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ic.history}}"></path></svg></span><span class="rt"><span class="rn">{{b.when}}</span><span class="rs">{{b.diff}}</span></span><button class="tbtn" onClick="{{b.restore}}">Restore</button></div>
+</sc-for>
+</div>
+<p class="foot" style="padding: 10px 16px 0">Made before every change · newest 30 kept</p>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{provOpen}}" hint-placeholder-val="{{false}}">
+<div class="ovl">
+<button class="scrim" aria-label="Close" onClick="{{closeProv}}"></button>
+<section class="sheet" role="dialog" aria-label="System providers">
+<span class="grab"></span>
+<h2 class="h2" style="padding: 0 4px 8px">System providers</h2>
+<div class="group" role="radiogroup" aria-label="System providers">
+<sc-for list="{{provOpts}}" as="o" hint-placeholder-count="3"><button class="row opt-r" role="radio" aria-checked="{{o.on}}" onClick="{{o.pick}}"><span class="rt"><span class="rn">{{o.label}}</span><span class="rs">{{o.sub}}</span></span><svg class="i mchk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{o.mark}}"></path></svg></button></sc-for>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{menu}}" hint-placeholder-val="{{false}}">
+<div class="ovl">
+<button class="scrim clear" aria-label="Close menu" onClick="{{toggleMenu}}"></button>
+<div class="menu" role="menu">
+<button class="mi" role="menuitemcheckbox" aria-checked="{{sysApps}}" onClick="{{toggleSys}}"><svg class="i mchk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sysMark}}"></path></svg>Show system apps</button>
+<span class="mlabel">Sort by</span>
+<sc-for list="{{sortOpts}}" as="o" hint-placeholder-count="3"><button class="mi" role="menuitemradio" aria-checked="{{o.on}}" onClick="{{o.pick}}"><svg class="i mchk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{o.mark}}"></path></svg>{{o.label}}</button></sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
+<div class="snack" role="status"><span class="snack-t">{{toastMsg}}</span><sc-if value="{{hasToastAction}}" hint-placeholder-val="{{true}}"><button class="snack-b" onClick="{{toastAct}}">{{toastAction}}</button></sc-if></div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"screen":{"editor":"enum","options":["list","app","folders","preview","export","exportEdit","server"],"default":"list","section":"Start"},"scenario":{"editor":"enum","options":["normal","first","loading","applying","stopped","conflict","error","missing"],"default":"normal","section":"Start"},"dark":{"editor":"boolean","default":false,"section":"Look"},"appId":{"editor":"enum","options":["wx","quark","bili","taobao","eudic","tg","maps","alipay"],"default":"wx","section":"Start"},"dir":{"editor":"text","default":"","section":"Start"},"h":{"editor":"int","default":844,"min":600,"max":2000,"section":"Look"},"$preview":{"width":390,"height":844}}'>
+var IC = {
+  back: 'M15 18l-6-6 6-6',
+  search: 'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zM20 20l-4-4',
+  close: 'M6 6l12 12M18 6L6 18',
+  tune: 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4',
+  chev: 'M9 6l6 6-6 6',
+  shield: 'M12 3l7 3v5c0 4.6-3 8.2-7 10-4-1.8-7-5.4-7-10V6z',
+  pause: 'M9 6v12M15 6v12',
+  play: 'M8 5l11 7-11 7z',
+  check: 'M5 12.5l4.5 4.5L19 7',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  eyeOff: 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.1 4.1M6.5 6.5C3.8 8.3 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  photo: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01',
+  music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  export: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  restart: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
+  warn: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  plus: 'M12 5v14M5 12h14',
+  layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
+  server: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01',
+  history: 'M12 8v4l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4',
+  down: 'M12 5v14M6 13l6 6 6-6',
+  arrowR: 'M5 12h14M13 6l6 6-6 6',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  key: 'M12 3l7 3v5c0 4.6-3 8.2-7 10-4-1.8-7-5.4-7-10V6zM9 12l2 2 4-4'
+};
+var TPL = [
+  { id: 'photos', title: 'Photos', list: ['DCIM', 'Pictures'], icon: 'photo' },
+  { id: 'music', title: 'Music', list: ['Music'], icon: 'music' },
+  { id: 'downloads', title: 'Downloads', list: ['Download', 'Documents'], icon: 'download' }
+];
+var TREE = {
+  '': ['Alarms', 'Android', 'Audiobooks', 'Books', 'DCIM', 'Documents', 'Download', 'Movies', 'Music', 'Notifications', 'Pictures', 'Podcasts', 'Recordings', 'Ringtones', 'tencent'],
+  'Pictures': ['Screenshots', 'Telegram', 'WeiXin'],
+  'Download': ['Quark', 'Telegram', 'WeiXin'],
+  'DCIM': ['Camera'],
+  'Documents': ['Eudic']
+};
+var PERM = {
+  rw: ['Read & write', 'This app may read and write shared storage. Isolation gives it private storage instead, and it sees only the real folders you allow.'],
+  media: ['Photos & media', 'This app may read photos, videos and audio. Isolation decides which of those folders it sees.'],
+  all: ['All files', 'This app has All files access. Isolation still limits what it sees, but file managers often expect the whole storage.'],
+  none: ['No storage access', 'This app has no storage permission, so isolating it changes little.']
+};
+var PRIV_NOTE = { 'Download': 'its own copy, not the real one', 'Movies': 'its own copy, not the real one' };
+
+function seedApps(sc) {
+  var A = [
+    { id: 'wx', name: 'WeChat', pkg: 'com.tencent.mm', color: '#17803D', perm: 'rw', api: 34, iso: true, tpl: ['photos'], custom: ['Books'], exports: [{ id: 'e1', from: 'Download/WeiXin', to: 'Download/WeiXin', on: true }], prov: 'default', running: true, procs: 3, privDirs: ['Download/WeiXin', 'Movies/WeiXin', 'tencent/MicroMsg'], suggest: { from: 'Movies/WeiXin', to: 'Movies/WeiXin', what: '6 videos' }, inst: 3, upd: 9 },
+    { id: 'quark', name: 'Quark Cloud Drive', pkg: 'com.quark.clouddrive', color: '#3A56C9', perm: 'rw', api: 34, iso: true, tpl: [], custom: [], exports: [], prov: 'default', running: false, procs: 0, privDirs: ['Download/Quark', 'Quark/cache'], suggest: { from: 'Download/Quark', to: 'Download/Quark', what: '12 files' }, inst: 8, upd: 8 },
+    { id: 'bili', name: 'bilibili', pkg: 'tv.danmaku.bili', color: '#B0215A', perm: 'media', api: 35, iso: true, tpl: ['photos', 'downloads'], custom: [], exports: [], prov: 'on', running: true, procs: 2, privDirs: ['bili/download', 'Movies/bili'], suggest: null, inst: 5, upd: 10 },
+    { id: 'taobao', name: 'Taobao', pkg: 'com.taobao.taobao', color: '#B84300', perm: 'rw', api: 34, iso: false, paused: false, tpl: ['photos'], custom: [], exports: [], prov: 'default', running: false, procs: 0, privDirs: ['taobao/cache'], suggest: null, inst: 2, upd: 6 },
+    { id: 'eudic', name: 'Eudic', pkg: 'shared-com.eusoft', color: '#5847B8', perm: 'rw', api: 33, iso: true, tpl: [], custom: ['Documents/Eudic'], exports: [], prov: 'default', running: false, procs: 0, shared: ['Eudic', 'Eudic Dictionary'], privDirs: ['eudic/backup'], suggest: null, inst: 1, upd: 4 },
+    { id: 'old', name: 'com.example.reader', pkg: 'com.example.reader', color: '#5E6B67', perm: 'none', api: 0, iso: true, orphan: true, tpl: [], custom: [], exports: [], prov: 'default', privDirs: [], inst: 0, upd: 0 },
+    { id: 'tg', name: 'Telegram', pkg: 'org.telegram.messenger', color: '#1B6FA0', perm: 'media', api: 35, iso: false, tpl: [], custom: [], exports: [], prov: 'default', running: true, procs: 1, privDirs: ['Telegram/Telegram Documents'], suggest: null, inst: 7, upd: 11 },
+    { id: 'chrome', name: 'Chrome', pkg: 'com.android.chrome', color: '#2F5FBF', perm: 'media', api: 36, iso: false, tpl: [], custom: [], exports: [], prov: 'default', running: true, procs: 4, privDirs: [], suggest: null, inst: 0, upd: 12 },
+    { id: 'solid', name: 'Solid Explorer', pkg: 'pl.solidexplorer2', color: '#455A64', perm: 'all', api: 35, iso: false, tpl: [], custom: [], exports: [], prov: 'default', running: false, procs: 0, privDirs: [], suggest: null, inst: 6, upd: 5 },
+    { id: 'kuai', name: 'Kuaishou', pkg: 'com.smile.gifmaker', color: '#C2410C', perm: 'rw', api: 34, iso: false, tpl: [], custom: [], exports: [], prov: 'default', running: false, procs: 0, privDirs: [], suggest: null, inst: 9, upd: 7 },
+    { id: 'maps', name: 'Maps', pkg: 'com.google.android.apps.maps', color: '#2E7D32', perm: 'none', api: 36, iso: false, tpl: [], custom: [], exports: [], prov: 'default', running: false, procs: 0, privDirs: [], suggest: null, inst: 0, upd: 3 },
+    { id: 'alipay', name: 'Alipay', pkg: 'com.eg.android.AlipayGphone', color: '#1468C7', perm: 'rw', api: 34, iso: false, warn: 'deny', tpl: [], custom: [], exports: [], prov: 'default', running: false, procs: 0, privDirs: [], suggest: null, inst: 4, upd: 2 },
+    { id: 'gms', name: 'Google Play services', pkg: 'com.google.android.gms', color: '#3C7A55', perm: 'rw', api: 36, iso: false, sys: true, warn: 'critical', tpl: [], custom: [], exports: [], prov: 'default', running: true, procs: 6, privDirs: [], suggest: null, inst: 0, upd: 1 }
+  ];
+  if (sc === 'first') {
+    A = A.filter(function (a) { return !a.orphan; }).map(function (a) { return Object.assign({}, a, { iso: false, paused: false }); });
+  }
+  return A;
+}
+function isoIds(apps) { return apps.filter(function (a) { return a.iso; }).map(function (a) { return a.id; }); }
+function within(path, root) { return path === root || path.indexOf(root + '/') === 0; }
+function folderState(a, path) {
+  if (path === 'Android' || path.indexOf('Android/') === 0) return { k: 'locked', text: 'Always private' };
+  for (var i = 0; i < TPL.length; i++) {
+    var t = TPL[i];
+    if (a.tpl.indexOf(t.id) >= 0 && t.list.some(function (r) { return within(path, r); })) return { k: 'via', text: 'Visible via ' + t.title, by: t.title };
+  }
+  var anc = a.custom.filter(function (c) { return path.indexOf(c + '/') === 0; })[0];
+  if (anc) return { k: 'inherit', text: 'Visible with ' + anc, by: anc };
+  if (a.custom.indexOf(path) >= 0) return { k: 'on', text: 'Visible' };
+  var desc = a.custom.filter(function (c) { return c.indexOf(path + '/') === 0; });
+  if (desc.length === 1) return { k: 'partial', text: desc[0].slice(path.length + 1) + ' inside is visible' };
+  if (desc.length > 1) return { k: 'partial', text: desc.length + ' folders inside are visible' };
+  return { k: 'off', text: 'Hidden' };
+}
+function sees(a) {
+  var t = TPL.filter(function (x) { return a.tpl.indexOf(x.id) >= 0; }).map(function (x) { return x.title; });
+  var s = t.join(', ');
+  if (a.custom.length) {
+    var cs = a.custom.length === 1 ? a.custom[0] : a.custom.length + ' folders';
+    s = s ? s + ' + ' + cs : cs;
+  }
+  return s || 'Nothing else';
+}
+function byName(x, y) { return x.toLowerCase().localeCompare(y.toLowerCase()); }
+var REAL_OPTS = (function () {
+  var out = [];
+  TREE[''].forEach(function (n) {
+    if (n === 'Android') return;
+    out.push(n);
+    (TREE[n] || []).forEach(function (k) { out.push(n + '/' + k); });
+  });
+  return out;
+})();
+
+class Component extends DCLogic {
+  st() {
+    if (!this._init) {
+      var p = this.props || {};
+      var sc = p.scenario || 'normal';
+      var apps = seedApps(sc);
+      var scr = p.screen || 'list';
+      var base = scr === 'server' ? 'list' : scr === 'exportEdit' ? 'export' : scr === 'preview' ? 'folders' : scr;
+      var toast = null;
+      if (sc === 'error') toast = { msg: 'Couldn’t save: read-only file system', action: 'Retry', kind: 'retry' };
+      if (sc === 'applying') toast = { msg: 'Quark Cloud Drive isolated', action: 'Undo', kind: 'undo' };
+      this._init = {
+        apps: apps, prev: null, base: isoIds(apps), screen: base, appId: p.appId || 'wx', dir: p.dir || '',
+        seg: scr === 'preview' ? 'preview' : 'choose', query: '',
+        pill: sc === 'error' ? 'error' : sc === 'stopped' ? 'stopped' : sc === 'loading' ? 'loading' : sc === 'applying' ? 'applying' : 'ok',
+        running: sc !== 'stopped', banner: sc === 'conflict' ? 'conflict' : sc === 'stopped' ? 'stopped' : '',
+        toast: toast, server: scr === 'server', menu: false, sysApps: false, sort: 'name', restartApps: true, permInfo: false,
+        editor: scr === 'exportEdit' ? { from: 'Movies/WeiXin', to: 'Movies/WeiXin', pick: 'to' } : null,
+        missing: sc === 'missing', loading: sc === 'loading'
+      };
+    }
+    return Object.assign({}, this._init, this.state || {});
+  }
+  componentWillUnmount() { clearTimeout(this._ta); clearTimeout(this._tb); clearTimeout(this._tt); }
+  cur() { var s = this.st(); return s.apps.filter(function (a) { return a.id === s.appId; })[0] || s.apps[0]; }
+  upd(id, fn) { return this.st().apps.map(function (a) { return a.id === id ? fn(Object.assign({}, a)) : a; }); }
+  info(msg) {
+    var me = this;
+    clearTimeout(this._tt);
+    this.setState({ toast: { msg: msg, action: '', kind: 'info' } });
+    this._tt = setTimeout(function () { me.setState({ toast: null }); }, 4000);
+  }
+  cycle(okMsg) {
+    var me = this;
+    clearTimeout(this._ta); clearTimeout(this._tb);
+    var fail = (this.props && this.props.scenario) === 'error' && !this._fixed;
+    this._ta = setTimeout(function () {
+      if (fail) {
+        clearTimeout(me._tt);
+        me.setState({ pill: 'error', toast: { msg: 'Couldn’t save: read-only file system', action: 'Retry', kind: 'retry' } });
+        return;
+      }
+      var patch = { pill: 'applied' };
+      if (okMsg) patch.toast = { msg: okMsg, action: '', kind: 'info' };
+      me.setState(patch);
+      me._tb = setTimeout(function () { me.setState({ pill: 'ok' }); }, 2200);
+    }, 1100);
+  }
+  commit(apps, msg, noUndo) {
+    var s = this.st(), me = this;
+    clearTimeout(this._tt);
+    var toast = { msg: msg, action: noUndo ? '' : 'Undo', kind: noUndo ? 'info' : 'undo' };
+    if (!s.running) {
+      toast.msg = msg + '. Saved; applies when the server starts.';
+      this.setState({ apps: apps, prev: s.apps, pill: 'stopped', toast: toast });
+    } else {
+      this.setState({ apps: apps, prev: s.apps, pill: 'applying', toast: toast });
+      this.cycle('');
+    }
+    this._tt = setTimeout(function () { if ((me.state || {}).pill !== 'error') me.setState({ toast: null }); }, 5000);
+  }
+  toastAct() {
+    var s = this.st();
+    if (!s.toast) return;
+    if (s.toast.kind === 'undo' && s.prev) { var prev = s.prev; this.setState({ prev: null }); this.commit(prev, 'Change undone', true); return; }
+    if (s.toast.kind === 'retry') { this.retry(); return; }
+    this.setState({ toast: null });
+  }
+  retry() {
+    var me = this;
+    this._fixed = true;
+    clearTimeout(this._tt);
+    this.setState({ toast: null, pill: 'applying' });
+    this.cycle('Rules applied');
+    this._tt = setTimeout(function () { me.setState({ toast: null }); }, 6000);
+  }
+  toggleIso(id) {
+    var a0 = this.st().apps.filter(function (a) { return a.id === id; })[0];
+    if (a0.orphan) { this.commit(this.upd(id, function (a) { a.iso = false; return a; }), 'Rule for ' + a0.name + ' removed'); return; }
+    var on = !a0.iso;
+    this.commit(this.upd(id, function (a) { a.iso = on; a.paused = false; return a; }), on ? a0.name + ' isolated' : a0.name + ' sees all storage again');
+  }
+  togglePause() {
+    var c = this.cur();
+    this.commit(this.upd(c.id, function (a) { a.paused = !a.paused; return a; }), c.paused ? c.name + ' resumed' : c.name + ' paused');
+  }
+  setProv(v) {
+    var c = this.cur();
+    var label = v === 'default' ? 'Default' : v === 'on' ? 'Shared' : 'Isolated';
+    this.commit(this.upd(c.id, function (a) { a.prov = v; return a; }), 'System providers: ' + label);
+  }
+  toggleTpl(tid) {
+    var c = this.cur();
+    var t = TPL.filter(function (x) { return x.id === tid; })[0];
+    var on = c.tpl.indexOf(tid) < 0;
+    var covered = on ? c.custom.filter(function (p) { return t.list.some(function (r) { return within(p, r); }); }) : [];
+    var msg = t.title + (on ? ' visible' : ' hidden') + (covered.length ? '. ' + covered.join(', ') + (covered.length > 1 ? ' are' : ' is') + ' now part of it.' : '');
+    this.commit(this.upd(c.id, function (a) {
+      a.tpl = on ? a.tpl.concat(tid) : a.tpl.filter(function (x) { return x !== tid; });
+      a.custom = a.custom.filter(function (p) { return covered.indexOf(p) < 0; });
+      return a;
+    }), msg);
+  }
+  toggleFolder(path) {
+    var c = this.cur();
+    var fs = folderState(c, path);
+    if (fs.k === 'locked') { this.info('Android stays private. It holds every app’s own data.'); return; }
+    if (fs.k === 'via') { this.info(path + ' comes with ' + fs.by + '. Turn off ' + fs.by + ' above to hide it.'); return; }
+    if (fs.k === 'inherit') { this.info(path + ' is visible because ' + fs.by + ' is. Hide ' + fs.by + ' first.'); return; }
+    if (fs.k === 'on') {
+      this.commit(this.upd(c.id, function (a) { a.custom = a.custom.filter(function (p) { return p !== path; }); return a; }), path + ' hidden');
+      return;
+    }
+    var desc = c.custom.filter(function (p) { return p.indexOf(path + '/') === 0; });
+    this.commit(this.upd(c.id, function (a) {
+      a.custom = a.custom.filter(function (p) { return desc.indexOf(p) < 0; }).concat(path);
+      return a;
+    }), path + ' visible' + (desc.length ? '. It replaces ' + desc.join(', ') + '.' : ''));
+  }
+  addExport(from, to, msg) {
+    var c = this.cur();
+    this.commit(this.upd(c.id, function (a) { a.exports = a.exports.concat({ id: 'e' + Date.now(), from: from, to: to, on: true }); return a; }), msg || 'Export added');
+  }
+  setEd(patch) { var s = this.st(); this.setState({ editor: Object.assign({}, s.editor, patch) }); }
+  restartServer() {
+    var s = this.st(), me = this;
+    var n = s.apps.filter(function (a) { return a.iso; }).length;
+    clearTimeout(this._tt);
+    this.setState({ running: true, banner: s.banner === 'stopped' ? '' : s.banner, pill: 'applying', toast: null });
+    this.cycle((s.running ? 'Server restarted' : 'Server started') + ' · ' + n + ' of ' + n + ' rules loaded');
+    this._tt = setTimeout(function () { me.setState({ toast: null }); }, 6000);
+  }
+  renderVals() {
+    var me = this, s = this.st(), p = this.props || {};
+    var apps = s.apps;
+    var c = this.cur();
+    var q = (s.query || '').trim().toLowerCase();
+
+    var vis = apps.filter(function (a) { return (s.sysApps || !a.sys) && (a.iso || !a.orphan); });
+    vis.sort(function (x, y) {
+      if (!!x.orphan !== !!y.orphan) return x.orphan ? 1 : -1;
+      if (s.sort === 'inst') return y.inst - x.inst;
+      if (s.sort === 'upd') return y.upd - x.upd;
+      return byName(x.name, y.name);
+    });
+    function rowOf(a) {
+      var sub = '', subCls = '';
+      if (a.orphan) { sub = 'Not installed · rule kept'; subCls = 'dim'; }
+      else if (a.iso && a.paused) { sub = 'Paused'; subCls = 'dim'; }
+      else if (a.iso) {
+        var ss = sees(a);
+        sub = (ss === 'Nothing else' ? 'Own storage only' : ss) + (a.exports.length ? ' · ' + a.exports.length + (a.exports.length === 1 ? ' export' : ' exports') : '');
+      }
+      else if (a.warn === 'critical') { sub = 'Core system app'; subCls = 'warn'; }
+      else if (a.warn === 'deny') { sub = 'On the DenyList'; subCls = 'warn'; }
+      else if (a.perm === 'none') { sub = 'No storage permission'; subCls = 'dim'; }
+      return {
+        id: a.id, name: a.name, letter: a.orphan ? '?' : a.name.charAt(0).toUpperCase(), color: a.color,
+        sub: sub, hasSub: !!sub, subCls: subCls, rowCls: a.orphan ? 'orphan' : '',
+        swCls: a.iso ? (a.paused ? 'paused' : 'on') : '', checked: !!a.iso,
+        knobIcon: a.iso ? (a.paused ? IC.pause : IC.shield) : '',
+        open: function () { if (a.orphan) me.info('This app isn’t installed. Turn its switch off to remove the rule.'); else me.setState({ screen: 'app', appId: a.id, permInfo: false }); },
+        toggle: function () { me.toggleIso(a.id); }
+      };
+    }
+    var results = q ? vis.filter(function (a) { return a.name.toLowerCase().indexOf(q) >= 0 || a.pkg.toLowerCase().indexOf(q) >= 0; }).map(rowOf) : [];
+    var isoRows = vis.filter(function (a) { return s.base.indexOf(a.id) >= 0; }).map(rowOf);
+    var otherRows = vis.filter(function (a) { return s.base.indexOf(a.id) < 0; }).map(rowOf);
+    var ruleCount = apps.filter(function (a) { return a.iso; }).length;
+
+    var PILL = {
+      ok: s.running ? ['Running', ''] : ['Stopped', 'stopped'],
+      applying: ['Applying', 'applying'], applied: ['Applied', 'applied'],
+      error: ['Not applied · Retry', 'error'], stopped: ['Stopped', 'stopped'], loading: ['Loading', 'loading']
+    };
+    var pl = PILL[s.pill] || PILL.ok;
+
+    var on = c.iso && !c.paused;
+    var permL = PERM[c.perm] || PERM.rw;
+    var warns = [];
+    if (c.perm === 'none' && !c.orphan) warns.push({ cls: 'info', text: 'No storage permission. Isolating changes little.' });
+    if (c.warn === 'critical') warns.push({ cls: 'warn', text: 'Core system app. Isolating it may break things.' });
+    if (c.warn === 'deny') warns.push({ cls: 'warn', text: 'On the Zygisk DenyList. Isolation can’t apply.' });
+    var curV = {
+      name: c.name, pkg: c.pkg, color: c.color, letter: c.name.charAt(0).toUpperCase(),
+      permLabel: permL[0], permText: permL[1], api: c.api,
+      hasShared: !!c.shared, sharedCount: c.shared ? c.shared.length : 0, sharedNames: c.shared ? c.shared.join(' and ') : '',
+      warns: warns, heroCls: on ? 'on' : '',
+      heroTitle: c.iso ? (c.paused ? 'Paused' : 'Isolated') : 'Not isolated',
+      heroSub: on ? c.name + ' has its own private storage and sees only the folders you allow.' : c.iso ? 'The rule is kept but does nothing until you resume it.' : c.name + ' can see all of shared storage.',
+      iso: !!c.iso, notIso: !c.iso, swCls: c.iso ? (c.paused ? 'paused' : 'on') : '',
+      knobIcon: c.iso ? (c.paused ? IC.pause : IC.shield) : '',
+      toggle: function () { me.toggleIso(c.id); },
+      hasLive: on, liveIcon: c.paused ? IC.pause : c.running ? IC.check : IC.clock,
+      liveText: c.running ? 'Active in ' + c.procs + ' process' + (c.procs === 1 ? '' : 'es') : 'Applies on next start',
+      canPause: !!c.iso, pauseLabel: c.paused ? 'Resume' : 'Pause', pauseIcon: c.paused ? IC.play : IC.pause,
+      pause: function () { me.togglePause(); },
+      sees: sees(c) === 'Nothing else' ? 'None' : sees(c),
+      provLabel: { default: 'Default', on: 'Shared', off: 'Isolated' }[c.prov] || 'Default',
+      exportSum: c.exports.length ? (c.exports.length === 1 ? '1 · ' + c.exports[0].from : c.exports.length + ' rules') : 'None'
+    };
+    var provDefs = [['default', 'Default', 'Follow Storage Isolation'], ['on', 'Shared', 'Media Storage and Downloads see the real files'], ['off', 'Isolated', 'They see this app’s private storage']];
+    var provOpts = provDefs.map(function (d) {
+      return { label: d[1], sub: d[2], on: c.prov === d[0], mark: c.prov === d[0] ? IC.check : '', pick: function () { me.setState({ prov: false }); if (c.prov !== d[0]) me.setProv(d[0]); } };
+    });
+
+    var dir = s.dir || '';
+    var folders = (TREE[dir] || []).map(function (n) {
+      var path = dir ? dir + '/' + n : n;
+      var fs = folderState(c, path);
+      var icon = { on: IC.eye, via: IC.eye, inherit: IC.eye, partial: IC.eyeOff, off: IC.eyeOff, locked: IC.lock }[fs.k];
+      return { name: n, sub: fs.text, hasSub: fs.k !== 'on' && fs.k !== 'off', cls: fs.k, visIcon: icon, hasKids: !!TREE[path], noKids: !TREE[path], label: n + ': ' + fs.text,
+        toggle: function () { me.toggleFolder(path); }, drill: function () { me.setState({ dir: path }); } };
+    });
+    var tiles = TPL.map(function (t) {
+      var tOn = c.tpl.indexOf(t.id) >= 0;
+      return { title: t.title, caption: t.list.join(', '), icon: IC[t.icon], on: tOn, cls: tOn ? 'on' : '', toggle: function () { me.toggleTpl(t.id); } };
+    });
+
+    var real = TREE[''].filter(function (n) { return n !== 'Android'; });
+    var privTop = [];
+    c.privDirs.forEach(function (d) { var t = d.split('/')[0]; if (privTop.indexOf(t) < 0) privTop.push(t); });
+    var pv = {};
+    real.forEach(function (n) {
+      var fs = folderState(c, n);
+      if (fs.k === 'on' || fs.k === 'via') pv[n] = { tag: 'Real', cls: 'real', sub: '' };
+      else if (fs.k === 'partial') {
+        var inside = c.custom.filter(function (x) { return x.indexOf(n + '/') === 0; }).map(function (x) { return x.slice(n.length + 1); });
+        pv[n] = { tag: 'Mixed', cls: 'mixed', sub: 'Real: ' + inside.join(', ') };
+      }
+    });
+    privTop.forEach(function (n) {
+      if (!pv[n]) pv[n] = { tag: 'Private', cls: 'private', sub: '' };
+    });
+    var preview = Object.keys(pv).sort(byName).map(function (n) { return Object.assign({ name: n, hasSub: !!pv[n].sub }, pv[n]); });
+    var hidden = real.filter(function (n) { return folderState(c, n).k === 'off'; });
+
+    var exportsV = c.exports.map(function (e) {
+      return { from: e.from, to: e.to, on: e.on, swCls: e.on ? 'on' : '',
+        toggle: function () { me.commit(me.upd(c.id, function (a) { a.exports = a.exports.map(function (x) { return x.id === e.id ? Object.assign({}, x, { on: !x.on }) : x; }); return a; }), 'Export ' + (e.on ? 'off' : 'on') + ': ' + e.from); },
+        remove: function () { me.commit(me.upd(c.id, function (a) { a.exports = a.exports.filter(function (x) { return x.id !== e.id; }); return a; }), 'Export removed: ' + e.from); } };
+    });
+    var sug = c.suggest && !c.exports.some(function (e) { return e.from === c.suggest.from; }) ? c.suggest : null;
+
+    var ed = s.editor;
+    var edV = {};
+    if (ed) {
+      var toK = ed.to ? folderState(c, ed.to).k : '';
+      edV = {
+        fromText: ed.from || 'Choose a folder', toText: ed.to || 'Choose a folder',
+        fromCls: (ed.from ? '' : 'empty') + (ed.pick === 'from' ? ' open' : ''), toCls: (ed.to ? '' : 'empty') + (ed.pick === 'to' ? ' open' : ''),
+        pickingFrom: ed.pick === 'from', pickingTo: ed.pick === 'to', to: ed.to,
+        pickFrom: function () { me.setEd({ pick: ed.pick === 'from' ? '' : 'from' }); },
+        pickTo: function () { me.setEd({ pick: ed.pick === 'to' ? '' : 'to' }); },
+        fromOpts: c.privDirs.map(function (d) { return { path: d, cls: ed.from === d ? 'on' : '', pick: function () { me.setEd({ from: d, to: ed.to || d, pick: '' }); } }; }),
+        toOpts: REAL_OPTS.map(function (d) { return { path: d, cls: ed.to === d ? 'on' : '', pick: function () { me.setEd({ to: d, pick: '' }); } }; }),
+        toVisible: toK === 'on' || toK === 'via' || toK === 'inherit',
+        cantSave: !(ed.from && ed.to)
+      };
+    }
+
+    var backups = [
+      { when: 'Today, 14:02', diff: '+ Quark Cloud Drive' },
+      { when: 'Today, 13:40', diff: '− bilibili: Music' },
+      { when: 'Yesterday, 22:15', diff: '+ WeChat: Books · + 1 export' },
+      { when: 'Nov 24, 09:31', diff: '− Taobao' }
+    ].map(function (b) { return Object.assign({ restore: function () { me.commit(me.st().apps, 'Restored the backup from ' + b.when + '. The current rules were backed up first.'); } }, b); });
+
+    var sortDefs = [['name', 'Name'], ['inst', 'Recently installed'], ['upd', 'Recently updated']];
+    var toast = s.toast;
+    var isList = !s.missing && s.screen === 'list';
+
+    return {
+      ic: IC, themeCls: p.dark ? 'th-dark' : 'th-light', h: Number(p.h) || 844,
+      missing: !!s.missing, loading: isList && !!s.loading,
+      isList: isList, isApp: !s.missing && s.screen === 'app', isFolders: !s.missing && s.screen === 'folders', isExport: !s.missing && s.screen === 'export',
+      pillCls: pl[1], pillText: pl[0], showPill: s.pill !== 'ok' || !s.running, noPill: s.pill === 'ok' && s.running,
+      openServer: function () { me.setState({ server: true }); },
+      pillClick: function () { if (s.pill === 'error') me.retry(); else me.setState({ server: true }); },
+      query: s.query, hasQuery: !!s.query,
+      onQuery: function (e) { var v = e.target.value; var patch = { query: v }; if (!v) patch.base = isoIds(me.st().apps); me.setState(patch); },
+      clearQuery: function () { me.setState({ query: '', base: isoIds(me.st().apps) }); },
+      menu: !!s.menu, toggleMenu: function () { me.setState({ menu: !me.st().menu }); },
+      sysApps: !!s.sysApps, sysMark: s.sysApps ? IC.check : '', sysCls: s.sysApps ? 'on' : '',
+      toggleSys: function () { me.setState({ sysApps: !me.st().sysApps }); },
+      sortOpts: sortDefs.map(function (d) { return { label: d[1], on: s.sort === d[0], mark: s.sort === d[0] ? IC.check : '', pick: function () { me.setState({ sort: d[0], menu: false }); } }; }),
+      bStopped: s.banner === 'stopped' && !s.running, bConflict: s.banner === 'conflict',
+      startServer: function () { me.restartServer(); },
+      reload: function () { me.setState({ banner: '', base: isoIds(me.st().apps) }); me.info('Reloaded the rules from the file'); },
+      skel: [{ w1: '58%', w2: '38%' }, { w1: '44%', w2: '52%' }, { w1: '66%', w2: '30%' }, { w1: '40%', w2: '46%' }, { w1: '52%', w2: '34%' }, { w1: '48%', w2: '40%' }],
+      firstHint: isList && !s.loading && !q && ruleCount === 0,
+      showGroups: !s.loading && !q, hasIsoGroup: isoRows.length > 0, isoRows: isoRows, otherRows: otherRows, isoCount: ruleCount,
+      searching: !!q, results: results, hasResults: results.length > 0, noResults: !!q && results.length === 0,
+      resultLabel: results.length === 1 ? '1 app' : results.length + ' apps',
+      goList: function () { me.setState({ screen: 'list', base: isoIds(me.st().apps), dir: '' }); },
+      goApp: function () { me.setState({ screen: 'app', dir: '' }); },
+      goFolders: function () { me.setState({ screen: 'folders', seg: 'choose', dir: '' }); },
+      goExport: function () { me.setState({ screen: 'export' }); },
+      permInfo: !!s.permInfo, togglePermInfo: function () { me.setState({ permInfo: !me.st().permInfo }); },
+      cur: curV, provOpts: provOpts, provOpen: !!s.prov,
+      openProv: function () { me.setState({ prov: true }); }, closeProv: function () { me.setState({ prov: false }); },
+      isChoose: s.seg !== 'preview', isPreview: s.seg === 'preview',
+      tabChooseCls: s.seg !== 'preview' ? 'on' : '', tabPreviewCls: s.seg === 'preview' ? 'on' : '',
+      segChoose: function () { me.setState({ seg: 'choose' }); }, segPreview: function () { me.setState({ seg: 'preview' }); },
+      tiles: tiles, folders: folders, dir: dir, atRoot: !dir, inSub: !!dir, upDir: function () { me.setState({ dir: '' }); },
+      preview: preview, hiddenCount: hidden.length, hiddenEx: hidden.join(', '),
+      exports: exportsV, exportCount: c.exports.length, hasExports: c.exports.length > 0, noExports: c.exports.length === 0,
+      hasSuggest: !!sug, sug: sug || {},
+      addSuggest: function () { me.addExport(sug.from, sug.to, 'Export added: ' + sug.from); },
+      hasEditor: !!ed && !s.missing, ed: edV,
+      openEditor: function () { me.setState({ editor: { from: '', to: '', pick: 'from' } }); },
+      closeEditor: function () { me.setState({ editor: null }); },
+      saveEditor: function () { var e = me.st().editor; me.setState({ editor: null }); me.addExport(e.from, e.to, 'Export added: ' + e.from); },
+      server: !!s.server && !s.missing, closeServer: function () { me.setState({ server: false }); },
+      coreLine: s.running ? 'v355 · PID 4821' : 'v355 · not running',
+      ruleLine: s.running ? ruleCount + '/' + ruleCount + ' loaded' : 'Not loaded',
+      srvLabel: s.running ? 'Restart server' : 'Start server', srvAct: function () { me.restartServer(); },
+      restartApps: !!s.restartApps, restartCls: s.restartApps ? 'on' : '',
+      toggleRestart: function () { me.setState({ restartApps: !me.st().restartApps }); },
+      backups: backups,
+      checkAgain: function () { me.info('Still not found. Is Storage Isolation installed for this user?'); },
+      hasToast: !!toast, toastMsg: toast ? toast.msg : '', toastAction: toast ? toast.action : '', hasToastAction: !!(toast && toast.action),
+      toastAct: function () { me.toastAct(); }
+    };
+  }
+}
+</script>
+</body>
+</html>

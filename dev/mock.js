@@ -1,0 +1,85 @@
+// Fake KernelSU bridge + sirm.sh for desktop testing (dev/index.html). Fictional data only.
+(() => {
+  const fs = { config: window.__SAMPLE__, stageB64: '', backups: [], pid: 4242 };
+  const apps = [
+    ['user', 'com.tencent.mm', 10391, '-', 'WeChat', 35, 'RM'], ['user', 'com.quark.clouddrive', 10370, '-', 'Quark', 30, 'RWM'],
+    ['user', 'com.qianyan.eudic', 10380, 'com.eusoft', 'Eudic', 34, 'R'], ['user', 'com.eusoft.dict', 10381, 'com.eusoft', 'Eudic Dictionary', 34, 'R'],
+    ['user', 'com.alicloud.databox', 10363, '-', 'Aliyun Drive', 33, 'RW'], ['user', 'tv.danmaku.bili', 10390, '-', 'bilibili', 35, 'M'],
+    ['user', 'com.tencent.mobileqq', 10392, '-', 'QQ', 34, 'RW'], ['user', 'org.telegram.messenger', 10399, '-', 'Telegram', 35, 'M'],
+    ['user', 'pl.solidexplorer2', 10401, '-', 'Solid Explorer', 35, 'A'],
+    ['system', 'com.android.settings', 1000, 'android.uid.system', 'Settings', 37, ''], ['system', 'com.google.android.gms', 10140, '-', 'Google Play services', 36, 'RM'],
+  ];
+  const real = ['Alarms', 'Android', 'Audiobooks', 'Books', 'DCIM', 'DCIM/Camera', 'Documents', 'Documents/Eudic', 'Download', 'Download/Quark',
+    'Download/WeiXin', 'Movies', 'Music', 'Notifications', 'Pictures', 'Pictures/Screenshots', 'Pictures/WeiXin', 'Podcasts', 'Recordings', 'Ringtones'];
+  const priv = {
+    'com.tencent.mm': ['Download', 'Download/WeiXin', 'Movies', 'Movies/WeiXin', 'tencent', 'tencent/MicroMsg'],
+    'com.quark.clouddrive': ['Download', 'Download/Quark', 'Quark', 'Quark/cache'],
+  };
+  const sha = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0).toString(16); };
+  function listDirs(paths, rel, depth) {
+    const pre = rel ? `${rel}/` : '';
+    const under = paths.filter((p) => p.startsWith(pre)).map((p) => p.slice(pre.length));
+    return under.filter((p) => p.split('/').length <= depth)
+      .map((p) => `${p}\t${under.some((x) => x.startsWith(`${p}/`)) ? 1 : 0}`).sort().join('\n');
+  }
+  function dirs(rel, depth) {
+    const m = rel.match(/^Android\/data\/([^/]+)\/sdcard(?:\/(.*))?$/);
+    if (m) return priv[m[1]] ? listDirs(priv[m[1]], m[2] || '', depth) : 'MISSING=1';
+    if (rel && !real.includes(rel)) return 'MISSING=1';
+    return listDirs(real, rel, depth);
+  }
+  function serverLog() {
+    const c = JSON.parse(fs.config);
+    return [
+      'CONFIG_LOADED=1',
+      ...c.packages.map((p) => `ADDED=${p.user_id}:${p.package_name} ${p.enabled}`),
+      ...(c.observers || []).map((o) => `OBSERVER=${o.user_id}:${o.package_name} ${o.source}`),
+    ].join('\n');
+  }
+  function run(cmd) {
+    const a = cmd.replace(/^sh \S+sirm\.sh /, '').match(/'[^']*'|\S+/g).map((x) => x.replace(/^'|'$/g, ''));
+    const [c, ...args] = a;
+    switch (c) {
+      case 'status': return `CONFIG_EXISTS=1\nCONFIG_SHA=${sha(fs.config)}\nSERVER_PID=${fs.pid || ''}\nSERVER_VERSION=355\nSDK=37\nZYGISK_MODULE=1\nZYGISK_VERSION=v29.0.1\n`;
+      case 'read': return `SHA=${sha(fs.config)}\n${fs.config}`;
+      case 'apps': return apps.map((x) => [x[0], x[1], x[2], x[3], x[5], x[6] || '-', '2026-11-0' + (x[2] % 9 + 1) + ' 10:00:00', '2026-11-2' + (x[2] % 7) + ' 12:00:00'].join('\t')).join('\n') + '\n';
+      case 'appinfo': return args.map((p) => `MANAGE=${p} ${p === 'pl.solidexplorer2' ? 'allow' : 'default'}`).join('\n') + '\n';
+      case 'dirs': return dirs(args[0] || '', Number(args[1] || 1)) + '\n';
+      case 'loaded': return `SERVER_PID=${fs.pid || ''}\n${fs.pid ? serverLog() : ''}\n`;
+      case 'stage-begin': fs.stageB64 = ''; return 'OK=1\n';
+      case 'stage-append': fs.stageB64 += args[0]; return 'OK=1\n';
+      case 'apply': {
+        if (args[0] !== sha(fs.config)) return 'CONFLICT=1\nERROR=changed on disk\n';
+        const txt = new TextDecoder().decode(Uint8Array.from(atob(fs.stageB64), (ch) => ch.charCodeAt(0)));
+        if (String(new TextEncoder().encode(txt).length) !== args[1]) return 'ERROR=size mismatch\n';
+        if (window.__FAIL_WRITE__) return 'ERROR=read-only file system\n';
+        const b = `/data/adb/storage_isolation_rule_manager/backups/configuration-${Date.now()}.json`;
+        fs.backups.unshift([b, fs.config, Date.now()]); fs.config = txt; window.__WRITTEN__ = txt;
+        return `BACKUP=${b}\nNEW_SHA=${sha(txt)}\nOK=1\n`;
+      }
+      case 'restart': {
+        const old = fs.pid; fs.pid = (fs.pid || 4242) + 101;
+        return `OLD_PID=${old || ''}\nNEW_PID=${fs.pid}\n${serverLog()}\nOK=1\n`;
+      }
+      case 'force-stop': return args.map((p) => `STOPPED=${p}`).join('\n') + '\n';
+      case 'mounts': return args.flatMap((p) => (p === 'com.tencent.mm' ? [`MOUNT=${p} 999 /0/Android/data/${p}/sdcard`, `MOUNT=${p} 1001 /0/Android/data/${p}/sdcard`] : [])).join('\n') + '\n';
+      case 'backups': return fs.backups.map(([f, t, at]) => `${f}\t${t.length}\t${Math.floor(at / 1000)}`).join('\n') + '\n';
+      case 'show-backup': { const b = fs.backups.find(([f]) => f === args[0]); return b ? b[1] : 'ERROR=no such backup\n'; }
+      case 'restore': {
+        const b = fs.backups.find(([f]) => f === args[0]);
+        if (args[1] && args[1] !== sha(fs.config)) return 'CONFLICT=1\nERROR=changed\n';
+        fs.backups.unshift([`/data/adb/storage_isolation_rule_manager/backups/configuration-r${Date.now()}.json`, fs.config, Date.now()]);
+        fs.config = b[1]; return 'OK=1\n';
+      }
+      default: return `ERROR=unknown ${c}\n`;
+    }
+  }
+  window.__mock = fs;
+  window.ksu = {
+    exec(cmd, opts, cb) { setTimeout(() => { const out = run(cmd); window[cb](out.includes('ERROR=') ? 1 : 0, out, ''); }, cmd.includes('restart') ? 400 : 40); },
+    moduleInfo: () => JSON.stringify({ moduleDir: '/data/adb/modules/storage_isolation_rule_manager' }),
+    getPackagesInfo: (j) => JSON.stringify(JSON.parse(j).map((p) => { const x = apps.find((y) => y[1] === p); return x ? { packageName: p, appLabel: x[4] } : { packageName: p, error: 'x' }; })),
+    getPackagesIcons: (j) => JSON.stringify(JSON.parse(j).map((p) => ({ packageName: p, icon: '' }))),
+    toast: (m) => console.log('toast', m),
+  };
+})();
