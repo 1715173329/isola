@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-11-28 — engine P6 step 0.1 done (roadmap R4)
+- Isola Engine rebuilt at `7a4cd2e`; all emulator suites pass (p1–p5, p5boot), zip sha256 `8d79750a…2889141`. Evidence in the engine repo: `docs/evidence/P6-step0.1-2026-11-28.md`. Next: R3 on the Pixel (needs the owner's approval) and P6 open point 1.
+
+## 2026-11-28 — owner decisions R1, R2; R4 and N7 started
+- R1 (P6 open point 0.3): accepted — no MediaStore isolation or enhanced-mode features between P6 and P7. R2 (open point 5.4): one MediaProvider restart on the Pixel to prove the guardian. Recorded in `docs/plans/2.x-roadmap.md`, which the coordinator session now owns.
+- Started: R4 (engine rebuild and emulator reruns) and N7 (Copy diagnostics); N6, then N1 follow. Next: R3 when the Pixel is on USB.
+
+## 2026-11-28 — 2.x roadmap recorded
+- `docs/plans/2.x-roadmap.md`: the critical path through engine P6 (R1–R6), Isola features that work with either backend (N1–N7), those waiting for engine P7–P9 (E-P7, E-P8, E-P9), and parked ones (X1–X3).
+- Next: owner decisions R1 and R2; R3 when the Pixel is connected.
+
 ## 2026-11-28 — sirm.sh on Isola Engine's control API (engine P6 step 0.2)
 - `module/bin/sirm.sh` detects Isola Engine: `/data/adb/modules/isola_engine/bin/isolad` is executable, the module has no `disable` or `remove` file, and `isolad version` answers `api=1`. If so, `status`, `restart`, `loaded` and `mounts` use `isolad status`, `reload`, `rules` and `mounts`. Otherwise the Storage Isolation path runs as before.
 - The old keys stay (`SERVER_PID`, `OLD_PID`/`NEW_PID`, `CONFIG_LOADED`, `ADDED`, `OBSERVER`, `MOUNT`). Engine output adds `BACKEND=engine`, `ENGINE_STATE` (running, stopped, refused, unsupported, error), `ENGINE_API`/`ENGINE_VERSION`/`ENGINE_DETAIL`, `RULES_*`, `HOST_*`, one `RULE=<user>:<pkg> <enabled> <state> <reason>` per rule, and a fourth `MOUNT` field with the engine's state. Restart with isolad down starts it the way the engine's `service.sh` does, then reloads.
