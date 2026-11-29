@@ -1,13 +1,16 @@
 #!/system/bin/sh
 # Differential test of the rule-file writers (ADR-0002 Amendment 1), run as root on
 # the AVD under Android's mksh: for every case, the same starting tree goes to
-# `sirm.sh commit` and to the Kotlin writer (DiffMainKt, through app_process), and the
-# two results must be the same: the reply and exit code, and every file and directory
+# `sirm.sh commit` and to the Kotlin writer (:root's InProcessRuleWriter, through
+# app_process and WriterDiffMainKt), and the two results must be the same: the reply and
+# exit code, the CommitOutcome each RuleWriter reports (SirmRuleWriter's reading of the
+# sirm.sh reply, and InProcessRuleWriter's own), and every file and directory
 # under the tree with its bytes, mode, owner and SELinux label, and each backup's times
 # to the microsecond.
 #
 # Every path is under <dir>/work; nothing under /data/adb is read or written. Fictional
-# data only. tests/kwriter/run-avd.sh pushes this file, sirm.sh, kwriter.jar and the
+# data only. tests/kwriter/run-avd.sh pushes this file, sirm.sh, kwriter.jar (built by
+# `android/gradlew :root:kwriterDexJar` from :root's release classes) and the
 # fixtures, then runs:  su -c 'sh <dir>/diff.sh <dir>'
 #
 # Output: one "PASS <case>" or "FAIL <case>" line per case (with the diff), then
@@ -25,7 +28,7 @@ PASS=0
 FAIL=0
 FAILED=
 
-kw() { CLASSPATH=$KW app_process /system/bin io.github.nongfsq.isola.kwriter.DiffMainKt "$@"; }
+kw() { CLASSPATH=$KW app_process /system/bin io.github.nongfsq.isola.root.writer.WriterDiffMainKt "$@"; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 us() { sed 's/\(\.[0-9]\{6\}\)[0-9]\{3\}/\1/'; }
 len() { wc -c < "$1" | tr -d ' '; }
@@ -97,11 +100,12 @@ fail_backup() { dirs755 "$1"; chattr +i "$1/$DATA_REL/backups"; }
 fail_datadir() { base "$1"; printf 'not a directory' > "$1/$DATA_REL"; }
 
 # ---- one case -----------------------------------------------------------------
-# snap <root> <rc file> <out file> <before> <after>: everything the comparison sees
+# snap <root> <rc file> <out file> <before> <after> <outcome file>: everything the comparison sees
 snap() {
   r=$1
   echo "rc=$(cat "$2")"
   sed -e "s|$r|\$R|g" -e 's/configuration-[0-9]\{8\}-[0-9]\{6\}/configuration-TS/g' "$3" | sed 's/^/out: /'
+  sed -e "s|$r|\$R|g" -e 's/configuration-[0-9]\{8\}-[0-9]\{6\}/configuration-TS/g' "$6" | sed 's/^/outcome: /'
   # a new backup's name is local time within the run
   for ts in $(grep -o 'configuration-[0-9]\{8\}-[0-9]\{6\}' "$3"); do
     t=${ts#configuration-}
@@ -151,17 +155,21 @@ run_case() {
     before=$(date +%Y%m%d-%H%M%S)
     if [ "$w" = sirm ]; then
       SIRM_TEST_ROOT=$R sh "$D/sirm.sh" commit "$s" "$l" < "$in" > "$R.out" 2> "$R.err"
+      echo $? > "$R.rc"
+      after=$(date +%Y%m%d-%H%M%S)
+      # what SirmRuleWriter reports for this reply
+      kw outcome "$(cat "$R.rc")" < "$R.out" > "$R.outcome" 2>> "$R.err"
     else
-      kw commit "$R" "$s" "$l" < "$in" > "$R.out" 2> "$R.err"
+      kw commit "$R" "$s" "$l" "$R.outcome" < "$in" > "$R.out" 2> "$R.err"
+      echo $? > "$R.rc"
+      after=$(date +%Y%m%d-%H%M%S)
     fi
-    echo $? > "$R.rc"
-    after=$(date +%Y%m%d-%H%M%S)
     chattr -R -i "$R" 2> /dev/null
-    snap "$R" "$R.rc" "$R.out" "$before" "$after" > "$R.snap"
+    snap "$R" "$R.rc" "$R.out" "$before" "$after" "$R.outcome" > "$R.snap"
   done
   if cmp -s "$W/$name/sirm.snap" "$W/$name/kw.snap"; then
     PASS=$((PASS + 1))
-    echo "PASS $name: $(grep -c . "$W/$name/kw.snap") lines; $(grep '^out:' "$W/$name/kw.snap" | sed 's/^out: //' | cut -c1-60 | tr '\n' ' ')"
+    echo "PASS $name: $(grep -c . "$W/$name/kw.snap") lines; $(grep '^outcome:' "$W/$name/kw.snap" | sed 's/^outcome: //' | cut -c1-90)"
   else
     FAIL=$((FAIL + 1))
     FAILED="$FAILED $name"
@@ -241,6 +249,7 @@ while [ $i -lt 30 ]; do
 done > "$B/sirm.us"
 echo "BENCH sirm.sh commit, us, one sh per commit: $(stats < "$B/sirm.us")"
 kw bench "$B/kw" 100 "$FX/new-nl.json" "$FX/old.json" > "$B/kw.us" 2> "$B/kw.err" || { echo "kw bench failed"; cat "$B/kw.err"; }
+echo "BENCH (kotlin: InProcessRuleWriter.commit, the RuleWriter call RootOps makes)"
 echo "BENCH kotlin first commit in a new process (cold), us: $(head -n 1 "$B/kw.us")"
 echo "BENCH kotlin commits 11-100 in one process (warm), us: $(sed -n '11,100p' "$B/kw.us" | stats)"
 echo "BENCH kotlin all 100, us: $(stats < "$B/kw.us")"

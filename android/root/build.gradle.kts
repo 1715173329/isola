@@ -118,3 +118,61 @@ androidComponents {
         variant.sources.kotlin?.addGeneratedSourceDirectory(task, BundleSirm::sourceDir)
     }
 }
+
+// The writer differential test's jar (tests/kwriter/, ADR-0002 Amendment 1): this module's
+// release classes as built for the APK, :core's jar, the Kotlin stdlib and the test-source
+// CLI WriterDiffMain (AGP compiles unit tests for debug only; the CLI only calls the writer),
+// dexed for app_process. Nothing here goes into the APK.
+val kwriterClasses =
+    tasks.register<Jar>("kwriterClasses") {
+        dependsOn("compileReleaseKotlin", "compileDebugUnitTestKotlin")
+        val classes = layout.buildDirectory.dir("intermediates/built_in_kotlinc")
+        from(classes.map { it.dir("release/compileReleaseKotlin/classes") })
+        from(classes.map { it.dir("debugUnitTest/compileDebugUnitTestKotlin/classes") }) {
+            include("**/writer/WriterDiffMain*.class")
+        }
+        exclude("META-INF/**")
+        archiveFileName.set("kwriter-classes.jar")
+        destinationDirectory.set(layout.buildDirectory.dir("kwriter"))
+    }
+
+val kotlinStdlib: Configuration =
+    configurations
+        .detachedConfiguration(
+            dependencies.create("org.jetbrains.kotlin:kotlin-stdlib:${libs.versions.kotlin.get()}"),
+        ).apply { isTransitive = false }
+
+tasks.register<Exec>("kwriterDexJar") {
+    group = "verification"
+    description = "Builds build/kwriter/kwriter.jar for tests/kwriter/run-avd.sh."
+    val core = project(":core").tasks.named<Jar>("jar")
+    dependsOn(kwriterClasses, core)
+    val out = layout.buildDirectory.file("kwriter/kwriter.jar")
+    val sdk = androidComponents.sdkComponents.sdkDirectory
+    val boot = androidComponents.sdkComponents.bootClasspath
+    val buildTools = android.buildToolsVersion
+    inputs.files(kwriterClasses, core, kotlinStdlib)
+    outputs.file(out)
+    doFirst {
+        val d8 =
+            sdk
+                .get()
+                .file("build-tools/$buildTools/d8")
+                .asFile.path
+        commandLine(
+            listOf(d8, "--release", "--min-api", "30", "--output", out.get().asFile.path) +
+                boot.get().flatMap { listOf("--lib", it.asFile.path) } +
+                kwriterClasses
+                    .get()
+                    .archiveFile
+                    .get()
+                    .asFile.path +
+                core
+                    .get()
+                    .archiveFile
+                    .get()
+                    .asFile.path +
+                kotlinStdlib.files.map { it.path },
+        )
+    }
+}

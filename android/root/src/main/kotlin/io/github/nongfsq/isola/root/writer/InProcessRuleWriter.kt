@@ -25,15 +25,27 @@ internal class InProcessRuleWriter(
     override fun commit(
         expectedSha: String,
         bytes: ByteArray,
-    ): CommitOutcome =
+    ): CommitOutcome = commitWithReply(expectedSha, bytes.size.toString(), bytes).second
+
+    /**
+     * [commit] with the byte count as text, as `sirm.sh commit` takes it, and with the reply
+     * the outcome was read from (null when the writer threw). The differential test
+     * (tests/kwriter/) calls this, so it runs the code [commit] runs.
+     */
+    internal fun commitWithReply(
+        expectedSha: String,
+        declaredLength: String,
+        bytes: ByteArray,
+    ): Pair<WriteReply?, CommitOutcome> =
         try {
-            outcome(writer.commit(expectedSha, bytes))
+            val reply = writer.commit(expectedSha, declaredLength, bytes)
+            reply to outcome(reply)
         } catch (
             @Suppress("TooGenericExceptionCaught") e: RuntimeException,
         ) {
             // The contract says never throw. The failed step is unknown, so the file may
             // have changed: the caller re-reads.
-            CommitOutcome.Failed("kotlin writer: ${e.javaClass.simpleName}: ${e.message}", written = true)
+            null to CommitOutcome.Failed("kotlin writer: ${e.javaClass.simpleName}: ${e.message}", written = true)
         }
 
     internal companion object {

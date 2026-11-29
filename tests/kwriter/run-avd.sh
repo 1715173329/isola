@@ -22,6 +22,8 @@ ENGINE=${ISOLA_ENGINE:-$HOME/Github/isola-engine}
 LOG=${1:-$HERE/build/diff-$SERIAL.log}
 DEV=/data/local/tmp/na2w-kwriter
 FX=$HERE/build/fixtures
+# :root's release classes, :core's jar and the test-source CLI (android/root/build.gradle.kts)
+JAR=$REPO/android/root/build/kwriter/kwriter.jar
 
 A() { adb -s "$SERIAL" "$@"; }
 # One root command line. adb joins its arguments into one string, so `adb shell su -c 'a; b'`
@@ -29,7 +31,7 @@ A() { adb -s "$SERIAL" "$@"; }
 SU() { A shell "su -c '$1'"; }
 
 # ---- build (no device) --------------------------------------------------------------
-"$REPO/android/gradlew" -q -p "$HERE" dexJar 2> >(grep -v -e 'etadata' -e '^Info:' -e '^Warning:' -e '^\s*at com.android.tools.r8' -e '^com.android.tools.r8' -e '^\s*at java.base' -e '^$' >&2)
+"$REPO/android/gradlew" -q -p "$REPO/android" :root:kwriterDexJar 2> >(grep -v -e 'etadata' -e '^Info:' -e '^Warning:' -e '^\s*at com.android.tools.r8' -e '^com.android.tools.r8' -e '^\s*at java.base' -e '^$' >&2)
 rm -rf "$FX"
 mkdir -p "$FX"
 notes='{"packages":[{"user_id":0,"package_name":"org.example.notes","enabled":'
@@ -63,7 +65,7 @@ mkdir -p "$(dirname "$LOG")"
   set +e # a failed step must not skip the exit checks
   echo "serial: $SERIAL; boot_completed: $(A shell getprop sys.boot_completed | tr -d '\r'); host: $(date -u +%FT%TZ)"
   echo "commit: $(git -C "$REPO" rev-parse --short HEAD)$(git -C "$REPO" diff --quiet HEAD -- android tests module || echo '+dirty')"
-  echo "kwriter.jar sha256: $(shasum -a 256 "$HERE/build/kwriter.jar" | cut -d' ' -f1)"
+  echo "kwriter.jar sha256: $(shasum -a 256 "$JAR" | cut -d' ' -f1)"
   echo "sirm.sh sha256: $(shasum -a 256 "$REPO/module/bin/sirm.sh" | cut -d' ' -f1)"
   # the rule-file paths on the real tree, before (they must not change)
   snapshot='ls -laZ /data/adb/storage-isolation /data/adb/storage_isolation_rule_manager 2>&1; sha256sum /data/adb/storage-isolation/* 2>&1'
@@ -72,7 +74,7 @@ mkdir -p "$(dirname "$LOG")"
   printf '%s\n' "$isola_before" | sed 's/^/  /'
 
   SU "rm -rf $DEV && mkdir -p $DEV/fixtures && chmod 777 $DEV $DEV/fixtures"
-  A push "$REPO/module/bin/sirm.sh" "$HERE/diff.sh" "$HERE/build/kwriter.jar" "$DEV/" > /dev/null
+  A push "$REPO/module/bin/sirm.sh" "$HERE/diff.sh" "$JAR" "$DEV/" > /dev/null
   A push "$FX/." "$DEV/fixtures/" > /dev/null
   SU "touch $DEV/.marker && sh $DEV/diff.sh $DEV" | tr -d '\r'
 
@@ -99,7 +101,7 @@ mkdir -p "$(dirname "$LOG")"
   fi
   SU "rm -rf $DEV"
   echo "temp dir removed: $(SU "[ -e $DEV ] && echo no || echo yes" | tr -d '\r')"
-  procs=$(SU 'pgrep -f [D]iffMainKt | wc -l' | tr -d '\r ')
+  procs=$(SU 'pgrep -f [W]riterDiffMainKt | wc -l' | tr -d '\r ')
   echo "harness processes left: $procs"
   [ "$procs" = 0 ] || echo "STOP: harness processes left"
   echo "boot_completed: $(A shell getprop sys.boot_completed | tr -d '\r'); adb: $(A get-state)"
