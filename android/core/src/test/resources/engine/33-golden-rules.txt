@@ -1,0 +1,35 @@
+$ /data/adb/modules/isola_engine/bin/isolad rules
+rc=0
+--- stdout
+isolad api=1 version=0.1.0
+engine state=running reason=- detail=- pid=<pid> started=<t> reloaded=<t> generation=5 exported=0
+rules state=ok file=/data/adb/storage-isolation/configuration.json mtime=<t> size=4486 total=7 enabled=7 active=1 observers=14 watching=2 ignored=simple_mounts,misc warnings=4 error=-
+packages app_ids=233 shared_users=18
+host root=magisk zygisk=magisk denylist=off
+rule pkg=dev.isola.probe user=0 enabled=1 state=active reason=- uid=10224 owner=dev.isola.probe private=Android/data/dev.isola.probe/sdcard real=DCIM,Movies,Pictures,Books/My%20Novels flags=3 templates=BUILT_IN_PHOTOS,NO_SUCH_TEMPLATE custom=Books/My%20Novels,Android/obb,/storage/emulated/0/Movies,../bad,Pictures/Sub target=-
+rule pkg=dev.isola.probe user=0 enabled=1 state=shadowed reason=another-rule-matches uid=10224 owner=- private=- real=- flags=0 templates=- custom=- target=-
+rule pkg=com.android.settings user=10 enabled=1 state=unsupported reason=only-user-0 uid=1001000 owner=- private=- real=- flags=0 templates=- custom=- target=-
+rule pkg=com.android.settings user=0 enabled=1 state=invalid reason=target-outside-app-data uid=1000 owner=- private=- real=- flags=0 templates=- custom=- target=Download/%25s
+rule pkg=com.google.android.providers.media.module user=0 enabled=1 state=invalid reason=protected-app uid=10208 owner=- private=- real=- flags=0 templates=- custom=- target=-
+rule pkg=shared-dev.isola.shared user=0 enabled=1 state=invalid reason=invalid-target uid=10225 owner=- private=- real=- flags=2 templates=- custom=Music target=../x/%25s
+rule pkg=shared-no.such.shared user=0 enabled=1 state=not-installed reason=- uid=- owner=- private=- real=- flags=0 templates=- custom=- target=-
+observer id=golden-watch pkg=dev.isola.probe user=0 enabled=1 state=watching reason=- source=Download/Golden target=Download/GoldenExport private=Android/data/dev.isola.probe/sdcard child=0 temp=1 scan=0 downloads=1 mask=%5C.%28txt%7Cjpg%29%24
+observer id=golden%20space%25 pkg=dev.isola.probe user=0 enabled=1 state=watching reason=- source=/storage/emulated/0/Download/Golden%20Two/ target=Download/Golden%20Two%20Out private=Android/data/dev.isola.probe/sdcard child=1 temp=0 scan=1 downloads=0 mask=-
+observer id=bad-mask pkg=dev.isola.probe user=0 enabled=1 state=invalid reason=bad-mask source=Download/BadMask target=Download/BadMaskOut private=- child=0 temp=0 scan=0 downloads=0 mask=%28
+observer id=android-src pkg=dev.isola.probe user=0 enabled=1 state=invalid reason=android-not-exportable source=Android/media/x target=Download/x private=- child=0 temp=0 scan=0 downloads=0 mask=-
+observer id=android-dst pkg=dev.isola.probe user=0 enabled=1 state=invalid reason=android-not-exportable source=Download/y target=android/obb/y private=- child=0 temp=0 scan=0 downloads=0 mask=-
+observer id=bad-src pkg=dev.isola.probe user=0 enabled=1 state=invalid reason=bad-source-or-target source=../etc target=Download/z private=- child=0 temp=0 scan=0 downloads=0 mask=-
+observer id=real-src pkg=dev.isola.probe user=0 enabled=1 state=inactive reason=source-is-real-storage source=DCIM/Camera target=Download/Cam private=- child=0 temp=0 scan=0 downloads=0 mask=-
+observer id=user-ten pkg=dev.isola.probe user=10 enabled=1 state=unsupported reason=only-user-0 source=Download/u target=Download/u private=- child=0 temp=0 scan=0 downloads=0 mask=-
+observer id=off pkg=dev.isola.probe user=0 enabled=0 state=disabled reason=- source=Download/off target=Download/off private=- child=0 temp=0 scan=0 downloads=0 mask=-
+observer id=no-rule pkg=com.android.shell user=0 enabled=1 state=inactive reason=app-not-isolated source=Download/s target=Download/s private=- child=0 temp=0 scan=0 downloads=0 mask=-
+observer id=bad-rule pkg=com.android.settings user=0 enabled=1 state=invalid reason=target-outside-app-data source=Download/s target=Download/s private=- child=0 temp=0 scan=0 downloads=0 mask=-
+observer id=shared-bad pkg=shared-dev.isola.shared user=0 enabled=1 state=invalid reason=invalid-target source=Download/s target=Download/s private=- child=0 temp=0 scan=0 downloads=0 mask=-
+observer id=shared-none pkg=shared-no.such.shared user=0 enabled=1 state=inactive reason=not-installed source=Download/s target=Download/s private=- child=0 temp=0 scan=0 downloads=0 mask=-
+observer id=dash pkg=com.example.none user=0 enabled=1 state=inactive reason=not-installed source=%2D target=Download/- private=- child=0 temp=0 scan=0 downloads=0 mask=%2D
+warning message=packages%5B7%5D:%20no%20package_name%2C%20skipped
+warning message=packages%5B8%5D:%20no%20package_name%2C%20skipped
+warning message=mount_dirs_templates:%20entry%20without%20id%2C%20skipped
+warning message=observers%5B13%5D:%20incomplete%2C%20skipped
+end
+--- stderr

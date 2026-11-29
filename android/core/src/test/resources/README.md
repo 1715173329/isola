@@ -1,0 +1,11 @@
+# :core test fixtures
+
+All data is fictional or uses public system package names.
+
+- `rulefiles/`: rule files that exercise the order-preserving tree (pretty printing,
+  CRLF and tabs, escapes, duplicate keys, number literals, a trailing tab and newline).
+  The round-trip test also reads every `*.json` in the repository's `dev/`.
+- `engine/`: isolad CLI replies copied unchanged from the engine's golden outputs
+  (`isola-engine` `test/golden/isolad/`, commit a0e5136, 2026-11-29). Format: a `$`
+  command line, `rc=<exit>`, then `--- stdout` and `--- stderr` sections. `<pid>`,
+  `<t>` and `<dev>` are the golden files' placeholders for run-dependent values.

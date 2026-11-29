@@ -1,0 +1,18 @@
+$ /data/adb/modules/isola_engine/bin/isolad mounts dev.isola.probe com.example.chat dev.isola.shared.a dev.isola.shared.b
+rc=0
+--- stdout
+isolad api=1 version=0.1.0
+mount pkg=dev.isola.probe pid=<pid> process=dev.isola.probe uid=10224 view=/storage/emulated/0 primary=1 root=/0/Android/data/dev.isola.probe/sdcard fs=fuse state=isolated want=isolate expected=/0/Android/data/dev.isola.probe/sdcard dev=<dev>
+mount pkg=dev.isola.probe pid=<pid> process=dev.isola.probe uid=10224 view=/mnt/user/0/emulated/0 primary=0 root=/0/Android/data/dev.isola.probe/sdcard fs=fuse state=isolated want=isolate expected=/0/Android/data/dev.isola.probe/sdcard dev=<dev>
+mount pkg=dev.isola.probe pid=<pid> process=dev.isola.probe uid=10224 view=/mnt/installer/0/emulated/0 primary=0 root=/0/Android/data/dev.isola.probe/sdcard fs=fuse state=isolated want=isolate expected=/0/Android/data/dev.isola.probe/sdcard dev=<dev>
+mount pkg=dev.isola.probe pid=<pid> process=dev.isola.probe uid=10224 view=/mnt/androidwritable/0/emulated/0 primary=0 root=/0/Android/data/dev.isola.probe/sdcard fs=fuse state=isolated want=isolate expected=/0/Android/data/dev.isola.probe/sdcard dev=<dev>
+mount pkg=dev.isola.probe pid=<pid> process=dev.isola.probe uid=10224 view=/mnt/pass_through/0/emulated/0 primary=0 root=/media/0 fs=ext4 state=lower want=isolate expected=/0/Android/data/dev.isola.probe/sdcard dev=<dev>
+mount pkg=com.example.chat pid=- process=- uid=- view=- primary=0 root=- fs=- state=not-installed want=skip expected=/0 dev=-
+mount pkg=dev.isola.shared.a pid=<pid> process=dev.isola.shared.a uid=10225 view=/storage/emulated/0 primary=1 root=/0/Android/data/dev.isola.shared.a/cache/sdcard fs=fuse state=isolated want=isolate expected=/0/Android/data/dev.isola.shared.a/cache/sdcard dev=<dev>
+mount pkg=dev.isola.shared.a pid=<pid> process=dev.isola.shared.a uid=10225 view=/mnt/user/0/emulated/0 primary=0 root=/0/Android/data/dev.isola.shared.a/cache/sdcard fs=fuse state=isolated want=isolate expected=/0/Android/data/dev.isola.shared.a/cache/sdcard dev=<dev>
+mount pkg=dev.isola.shared.a pid=<pid> process=dev.isola.shared.a uid=10225 view=/mnt/installer/0/emulated/0 primary=0 root=/0/Android/data/dev.isola.shared.a/cache/sdcard fs=fuse state=isolated want=isolate expected=/0/Android/data/dev.isola.shared.a/cache/sdcard dev=<dev>
+mount pkg=dev.isola.shared.a pid=<pid> process=dev.isola.shared.a uid=10225 view=/mnt/androidwritable/0/emulated/0 primary=0 root=/0/Android/data/dev.isola.shared.a/cache/sdcard fs=fuse state=isolated want=isolate expected=/0/Android/data/dev.isola.shared.a/cache/sdcard dev=<dev>
+mount pkg=dev.isola.shared.a pid=<pid> process=dev.isola.shared.a uid=10225 view=/mnt/pass_through/0/emulated/0 primary=0 root=/media/0 fs=ext4 state=lower want=isolate expected=/0/Android/data/dev.isola.shared.a/cache/sdcard dev=<dev>
+mount pkg=dev.isola.shared.b pid=- process=- uid=10225 view=- primary=0 root=- fs=- state=not-running want=isolate expected=/0/Android/data/dev.isola.shared.a/cache/sdcard dev=-
+end
+--- stderr

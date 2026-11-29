@@ -1,0 +1,17 @@
+# detekt 1.23.8 defaults (--build-upon-default-config) with only these changes.
+# Every change names its reason; see docs/quality/standard.md section 5.
+naming:
+  FunctionNaming:
+    # Composable functions are PascalCase by convention.
+    ignoreAnnotated: ['Composable']
+style:
+  ReturnCount:
+    # Guard clauses (an early return at the top of a function) are the clearest
+    # form for validation; returns scattered through a body are still counted.
+    excludeGuardClauses: true
+  MagicNumber:
+    # An enum constructor argument is the constant's definition (CONTROL-API exit codes).
+    ignoreEnums: true
+  UnusedPrivateMember:
+    # Compose previews are used by the IDE, not by code.
+    ignoreAnnotated: ['Preview']

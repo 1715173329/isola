@@ -1,0 +1,5 @@
+$ su 2000 -c '/data/local/tmp/isola-golden/isolad status'
+rc=7
+--- stdout
+--- stderr
+error code=permission message=the%20control%20socket%20needs%20root

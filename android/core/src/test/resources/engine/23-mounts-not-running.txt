@@ -1,0 +1,7 @@
+$ /data/adb/modules/isola_engine/bin/isolad mounts dev.isola.probe
+rc=0
+--- stdout
+isolad api=1 version=0.1.0
+mount pkg=dev.isola.probe pid=- process=- uid=10224 view=- primary=0 root=- fs=- state=not-running want=isolate expected=/0/Android/data/dev.isola.probe/sdcard dev=-
+end
+--- stderr

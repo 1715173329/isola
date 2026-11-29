@@ -1,0 +1,287 @@
+package io.github.nongfsq.isola.core.engine
+
+// Typed views of api=1 records (CONTROL-API §3). Each enum has UNKNOWN for values a
+// later engine may add; callers treat UNKNOWN as "not active / not isolated" (§5).
+
+private inline fun <reified E> wire(
+    value: String?,
+    unknown: E,
+): E where E : Enum<E>, E : Wire = enumValues<E>().firstOrNull { it.wire == value } ?: unknown
+
+/** An enum value as isolad writes it. */
+public interface Wire {
+    public val wire: String
+}
+
+public enum class EngineState(
+    override val wire: String,
+) : Wire {
+    RUNNING("running"),
+    STOPPED("stopped"),
+    REFUSED("refused"),
+    UNKNOWN(""),
+}
+
+public enum class RulesState(
+    override val wire: String,
+) : Wire {
+    OK("ok"),
+    MISSING("missing"),
+    STALE("stale"),
+    ERROR("error"),
+    UNKNOWN(""),
+}
+
+public enum class RuleState(
+    override val wire: String,
+) : Wire {
+    ACTIVE("active"),
+    DISABLED("disabled"),
+    UNSUPPORTED("unsupported"),
+    NOT_INSTALLED("not-installed"),
+    SHADOWED("shadowed"),
+    INVALID("invalid"),
+    UNKNOWN(""),
+}
+
+public enum class ObserverState(
+    override val wire: String,
+) : Wire {
+    WATCHING("watching"),
+    DISABLED("disabled"),
+    UNSUPPORTED("unsupported"),
+    INACTIVE("inactive"),
+    INVALID("invalid"),
+    ERROR("error"),
+    UNKNOWN(""),
+}
+
+public enum class MountState(
+    override val wire: String,
+) : Wire {
+    ISOLATED("isolated"),
+    NORMAL("normal"),
+    LOWER("lower"),
+    OTHER("other"),
+    NOT_RUNNING("not-running"),
+    NOT_INSTALLED("not-installed"),
+    UNKNOWN(""),
+}
+
+/** `engine` record. */
+public data class EngineInfo(
+    val state: EngineState,
+    val reason: String?,
+    val detail: String?,
+    val pid: Int?,
+    val started: Long?,
+    val reloaded: Long?,
+    val generation: Long?,
+    val exported: Long?,
+) {
+    public companion object {
+        public fun from(r: Record): EngineInfo =
+            EngineInfo(
+                wire(r["state"], EngineState.UNKNOWN),
+                r["reason"],
+                r["detail"],
+                r.int("pid"),
+                r.long("started"),
+                r.long("reloaded"),
+                r.long("generation"),
+                r.long("exported"),
+            )
+    }
+}
+
+/** `rules` record: the rule file as the engine sees it. "N/N loaded" is [active] / [enabled]. */
+public data class RulesInfo(
+    val state: RulesState,
+    val file: String?,
+    val mtime: Long?,
+    val size: Long?,
+    val total: Int?,
+    val enabled: Int?,
+    val active: Int?,
+    val observers: Int?,
+    val watching: Int?,
+    val ignored: List<String>,
+    val warnings: Int?,
+    val error: String?,
+) {
+    public companion object {
+        public fun from(r: Record): RulesInfo =
+            RulesInfo(
+                wire(r["state"], RulesState.UNKNOWN),
+                r["file"],
+                r.long("mtime"),
+                r.long("size"),
+                r.int("total"),
+                r.int("enabled"),
+                r.int("active"),
+                r.int("observers"),
+                r.int("watching"),
+                r.list("ignored"),
+                r.int("warnings"),
+                r["error"],
+            )
+    }
+}
+
+/** `host` record. */
+public data class HostInfo(
+    val root: String?,
+    val zygisk: String?,
+    val denylist: String?,
+) {
+    public companion object {
+        public fun from(r: Record): HostInfo = HostInfo(r["root"], r["zygisk"], r["denylist"])
+    }
+}
+
+/** `rule` record: one `packages[]` entry, as parsed and as applied. */
+public data class RuleStatus(
+    val pkg: String?,
+    val user: Int?,
+    val enabled: Boolean?,
+    val state: RuleState,
+    val reason: String?,
+    val uid: Int?,
+    val owner: String?,
+    val privateRoot: String?,
+    val real: List<String>,
+    val flags: Int?,
+    val templates: List<String>,
+    val custom: List<String>,
+    val target: String?,
+) {
+    public companion object {
+        public fun from(r: Record): RuleStatus =
+            RuleStatus(
+                r["pkg"],
+                r.int("user"),
+                r.flag("enabled"),
+                wire(r["state"], RuleState.UNKNOWN),
+                r["reason"],
+                r.int("uid"),
+                r["owner"],
+                r["private"],
+                r.list("real"),
+                r.int("flags"),
+                r.list("templates"),
+                r.list("custom"),
+                r["target"],
+            )
+    }
+}
+
+/** `observer` record: one export rule. */
+public data class ObserverStatus(
+    val id: String?,
+    val pkg: String?,
+    val user: Int?,
+    val enabled: Boolean?,
+    val state: ObserverState,
+    val reason: String?,
+    val source: String?,
+    val target: String?,
+    val privateRoot: String?,
+    val mask: String?,
+) {
+    public companion object {
+        public fun from(r: Record): ObserverStatus =
+            ObserverStatus(
+                r["id"],
+                r["pkg"],
+                r.int("user"),
+                r.flag("enabled"),
+                wire(r["state"], ObserverState.UNKNOWN),
+                r["reason"],
+                r["source"],
+                r["target"],
+                r["private"],
+                r["mask"],
+            )
+    }
+}
+
+/** `mount` record: one storage view of one process. */
+public data class MountStatus(
+    val pkg: String?,
+    val pid: Int?,
+    val process: String?,
+    val uid: Int?,
+    val view: String?,
+    val primary: Boolean,
+    val root: String?,
+    val state: MountState,
+    val wantIsolate: Boolean,
+    val expected: String?,
+) {
+    /** A process that should be isolated but whose primary view is not: it needs a restart. */
+    val needsRestart: Boolean get() = primary && wantIsolate && state != MountState.ISOLATED
+
+    public companion object {
+        public fun from(r: Record): MountStatus =
+            MountStatus(
+                r["pkg"],
+                r.int("pid"),
+                r["process"],
+                r.int("uid"),
+                r["view"],
+                r.flag("primary") == true,
+                r["root"],
+                wire(r["state"], MountState.UNKNOWN),
+                r["want"] == "isolate",
+                r["expected"],
+            )
+    }
+}
+
+/** `plan` record: what the companion would do at the package's next start. */
+public data class PlanDecision(
+    val pkg: String?,
+    val uid: Int?,
+    val isolate: Boolean,
+    val reason: String?,
+    val rule: String?,
+    val privateRoot: String?,
+    val real: List<String>,
+) {
+    public companion object {
+        public fun from(r: Record): PlanDecision =
+            PlanDecision(
+                r["pkg"],
+                r.int("uid"),
+                r["decision"] == "isolate",
+                r["reason"],
+                r["rule"],
+                r["private"],
+                r.list("real"),
+            )
+    }
+}
+
+/** The reply to `status`, `rules` or `reload`, typed. Absent records are null or empty. */
+public data class EngineSnapshot(
+    val version: String?,
+    val engine: EngineInfo?,
+    val rules: RulesInfo?,
+    val host: HostInfo?,
+    val ruleStatuses: List<RuleStatus>,
+    val observers: List<ObserverStatus>,
+    val warnings: List<String>,
+) {
+    public companion object {
+        public fun from(reply: EngineReply.Ok): EngineSnapshot =
+            EngineSnapshot(
+                reply.version,
+                reply.first("engine")?.let(EngineInfo::from),
+                reply.first("rules")?.let(RulesInfo::from),
+                reply.first("host")?.let(HostInfo::from),
+                reply.all("rule").map(RuleStatus::from),
+                reply.all("observer").map(ObserverStatus::from),
+                reply.all("warning").mapNotNull { it["message"] },
+            )
+    }
+}

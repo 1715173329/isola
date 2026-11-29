@@ -34,6 +34,16 @@ for k in id name version versionCode author description; do
   grep -q "^$k=" module/module.prop || bad "module.prop missing $k"
 done
 
+# Native app (android/): :core JVM tests, Android lint, ktlint, detekt, no-INTERNET.
+step "gradle check (android/)"
+if ! java -version >/dev/null 2>&1; then
+  echo "skip: no JDK found (java -version failed); install JDK 17 to run it"
+elif [ -z "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" ] && [ ! -f android/local.properties ]; then
+  echo "skip: no Android SDK found (set ANDROID_HOME or write android/local.properties)"
+else
+  (cd android && ./gradlew --quiet --console=plain check) || bad gradle-check
+fi
+
 step "build"
 ./build.sh >/dev/null || bad build.sh
 

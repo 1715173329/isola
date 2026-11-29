@@ -1,0 +1,7 @@
+$ /data/adb/modules/isola_engine/bin/isolad plan dev.isola.probe
+rc=0
+--- stdout
+isolad api=1 version=0.1.0
+plan pkg=dev.isola.probe user=0 uid=10224 decision=isolate reason=- rule=dev.isola.probe owner=dev.isola.probe private=Android/data/dev.isola.probe/sdcard real=DCIM,Pictures,Books/Novels
+end
+--- stderr

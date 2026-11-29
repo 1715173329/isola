@@ -1,0 +1,5 @@
+$ /data/adb/modules/isola_engine/bin/isolad
+rc=2
+--- stdout
+--- stderr
+error code=usage message=isolad%20status%20%7C%20rules%20%7C%20reload%20%7C%20plan%20%3Cpackage%3E%20%7C%20mounts%20%3Cpackage%3E...%20%7C%20version%20%7C%20daemon

@@ -1,0 +1,65 @@
+{
+  "kill_media_storage_on_start": false,
+  "enhanced_mode": {
+    "rename_fix": true,
+    "app_interaction_fix": false,
+    "package_override": [],
+    "file_monitor": false,
+    "disable_export_notification": false,
+    "new_app_notification": true
+  },
+  "default_target": "Android/data/%s/sdcard",
+  "observers": [],
+  "simple_mounts": [],
+  "version": 21,
+  "misc": {},
+  "packages": [
+    {
+      "mount_dirs": {
+        "flags": 3,
+        "template_ids": [
+          "BUILT_IN_PHOTOS"
+        ],
+        "custom_dirs": [
+          "Books"
+        ]
+      },
+      "package_name": "com.example.reader",
+      "enabled": true,
+      "user_id": 0
+    },
+    {
+      "mount_dirs": {
+        "flags": 0
+      },
+      "package_name": "com.example.notes",
+      "enabled": false,
+      "user_id": 0
+    }
+  ],
+  "mount_dirs_templates": [
+    {
+      "id": "BUILT_IN_PHOTOS",
+      "list": [
+        "DCIM",
+        "Pictures"
+      ],
+      "title": ""
+    },
+    {
+      "id": "BUILT_IN_MUSIC",
+      "list": [
+        "Music"
+      ],
+      "title": ""
+    },
+    {
+      "id": "BUILT_IN_DOWNLOADS",
+      "list": [
+        "Download",
+        "Documents"
+      ],
+      "title": ""
+    }
+  ]
+}
