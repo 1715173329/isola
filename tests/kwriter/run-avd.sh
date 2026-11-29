@@ -6,6 +6,10 @@
 #
 #   ISOLA_SERIAL=emulator-5556 tests/kwriter/run-avd.sh [log file]
 #
+# ISOLA_LOCK_WAIT: seconds to queue for the lock (default 3600). ISOLA_HOLD_FILE: after the
+# exit checks, keep the lock until this host file exists (at most 30 min), so the checks
+# can be sent on before another session takes the emulator.
+#
 # Needs: ANDROID_HOME, adb, an AVD where `adb shell su -c` is root, and isola-engine's
 # scripts/lib/emu-lock.sh (ISOLA_ENGINE, default ~/Github/isola-engine).
 set -euo pipefail
@@ -20,7 +24,9 @@ DEV=/data/local/tmp/na2w-kwriter
 FX=$HERE/build/fixtures
 
 A() { adb -s "$SERIAL" "$@"; }
-SU() { A shell su -c "$1"; }
+# One root command line. adb joins its arguments into one string, so `adb shell su -c 'a; b'`
+# would run only `a` as root: quote the whole line for su. $1 must not hold a single quote.
+SU() { A shell "su -c '$1'"; }
 
 # ---- build (no device) --------------------------------------------------------------
 "$REPO/android/gradlew" -q -p "$HERE" dexJar 2> >(grep -v -e 'Kotlin metadata' -e '^\s*at com.android.tools.r8' -e '^com.android.tools.r8' -e '^\s*at java.base' -e '^$' >&2)
@@ -45,16 +51,24 @@ cp "$REPO/android/core/src/test/resources/rulefiles/"{pretty-2space,pretty-crlf-
 # ---- device, under the lock ----------------------------------------------------------
 # shellcheck source=/dev/null
 source "$ENGINE/scripts/lib/emu-lock.sh"
-emu_lock "$SERIAL"
+emu_lock "$SERIAL" "${ISOLA_LOCK_WAIT:-3600}"
+# Even after a failure: clear the immutable flags of the injected failures, then remove
+# the temp dir; then the lock goes (emu_lock's own EXIT trap, kept here).
+cleanup() { SU "chattr -R -i $DEV 2>/dev/null; rm -rf $DEV" > /dev/null 2>&1 || true; }
+trap 'cleanup; _emu_unlock' EXIT
 
 mkdir -p "$(dirname "$LOG")"
 {
+  set +e # a failed step must not skip the exit checks
   echo "serial: $SERIAL; boot_completed: $(A shell getprop sys.boot_completed | tr -d '\r'); host: $(date -u +%FT%TZ)"
   echo "commit: $(git -C "$REPO" rev-parse --short HEAD)$(git -C "$REPO" diff --quiet HEAD -- android tests module || echo '+dirty')"
   echo "kwriter.jar sha256: $(shasum -a 256 "$HERE/build/kwriter.jar" | cut -d' ' -f1)"
   echo "sirm.sh sha256: $(shasum -a 256 "$REPO/module/bin/sirm.sh" | cut -d' ' -f1)"
   # the rule-file paths on the real tree, before (they must not change)
-  isola_before=$(SU 'ls -laZ /data/adb/storage-isolation /data/adb/storage_isolation_rule_manager 2>&1; sha256sum /data/adb/storage-isolation/* 2>&1' | tr -d '\r')
+  snapshot='ls -laZ /data/adb/storage-isolation /data/adb/storage_isolation_rule_manager 2>&1; sha256sum /data/adb/storage-isolation/* 2>&1'
+  isola_before=$(SU "$snapshot" | tr -d '\r')
+  echo "rule-file paths before:"
+  printf '%s\n' "$isola_before" | sed 's/^/  /'
 
   SU "rm -rf $DEV && mkdir -p $DEV/fixtures && chmod 777 $DEV $DEV/fixtures"
   A push "$REPO/module/bin/sirm.sh" "$HERE/diff.sh" "$HERE/build/kwriter.jar" "$DEV/" > /dev/null
@@ -62,13 +76,33 @@ mkdir -p "$(dirname "$LOG")"
   SU "touch $DEV/.marker && sh $DEV/diff.sh $DEV" | tr -d '\r'
 
   echo "== exit checks"
-  echo "changed under /data/adb during the run (find -newer, informational):"
+  echo "changed under /data/adb during the run (find -newer the start marker):"
   SU "find /data/adb -newer $DEV/.marker 2>/dev/null" | tr -d '\r' | sed 's/^/  /'
-  SU "chattr -R -i $DEV 2>/dev/null; rm -rf $DEV"
-  isola_after=$(SU 'ls -laZ /data/adb/storage-isolation /data/adb/storage_isolation_rule_manager 2>&1; sha256sum /data/adb/storage-isolation/* 2>&1' | tr -d '\r')
-  if [ "$isola_before" = "$isola_after" ]; then echo "rule-file paths on the device: unchanged"; else echo "rule-file paths on the device: CHANGED"; fi
+  SU "chattr -R -i $DEV 2>/dev/null"
+  echo "immutable entries left in the temp dir: $(SU "lsattr -R $DEV 2>/dev/null | grep -c -- \"^[-a-zA-Z]*i[-a-zA-Z]* /\"" | tr -d '\r ')"
+  isola_after=$(SU "$snapshot" | tr -d '\r')
+  stop=
+  if [ "$isola_before" = "$isola_after" ]; then
+    echo "rule-file paths on the device: unchanged"
+  else
+    echo "rule-file paths on the device: CHANGED"
+    printf '%s\n' "$isola_after" | sed 's/^/  /'
+    stop=1
+  fi
+  if [ -n "$stop" ]; then
+    echo "STOP: keeping the temp tree's results in $HERE/build/evidence"
+    rm -rf "$HERE/build/evidence"
+    A pull "$DEV/work" "$HERE/build/evidence" > /dev/null 2>&1 || true
+  fi
+  SU "rm -rf $DEV"
   echo "temp dir removed: $(SU "[ -e $DEV ] && echo no || echo yes" | tr -d '\r')"
-  echo "harness processes left: $(SU 'pgrep -f DiffMainKt | wc -l' | tr -d '\r ')"
+  echo "harness processes left: $(SU 'pgrep -f [D]iffMainKt | wc -l' | tr -d '\r ')"
   echo "boot_completed: $(A shell getprop sys.boot_completed | tr -d '\r'); adb: $(A get-state)"
+  echo "== exit checks end"
 } 2>&1 | tee "$LOG"
+
+if [ -n "${ISOLA_HOLD_FILE:-}" ]; then
+  echo "holding the lock until $ISOLA_HOLD_FILE exists"
+  for _ in $(seq 1 360); do [ -e "$ISOLA_HOLD_FILE" ] && break; sleep 5; done
+fi
 grep -q '^RESULT pass=[0-9]* fail=0$' "$LOG"

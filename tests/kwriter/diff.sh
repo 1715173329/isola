@@ -3,7 +3,8 @@
 # the AVD under Android's mksh: for every case, the same starting tree goes to
 # `sirm.sh commit` and to the Kotlin writer (DiffMainKt, through app_process), and the
 # two results must be the same: the reply and exit code, and every file and directory
-# under the tree with its bytes, mode, owner and SELinux label, and each backup's times.
+# under the tree with its bytes, mode, owner and SELinux label, and each backup's times
+# to the microsecond.
 #
 # Every path is under <dir>/work; nothing under /data/adb is read or written. Fictional
 # data only. tests/kwriter/run-avd.sh pushes this file, sirm.sh, kwriter.jar and the
@@ -26,6 +27,7 @@ FAILED=
 
 kw() { CLASSPATH=$KW app_process /system/bin io.github.nongfsq.isola.kwriter.DiffMainKt "$@"; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
+us() { sed 's/\(\.[0-9]\{6\}\)[0-9]\{3\}/\1/'; }
 len() { wc -c < "$1" | tr -d ' '; }
 
 # ---- starting trees -----------------------------------------------------------
@@ -58,7 +60,9 @@ collide() {
   now=$(date +%s)
   i=0
   while [ $i -lt 20 ]; do
-    printf 'x' > "$1/$DATA_REL/backups/configuration-$(date -d "@$((now + i))" +%Y%m%d-%H%M%S).json"
+    f=$1/$DATA_REL/backups/configuration-$(date -d "@$((now + i))" +%Y%m%d-%H%M%S).json
+    printf 'x' > "$f"
+    touch -d '2025-06-01 00:00:00' "$f"
     i=$((i + 1))
   done
 }
@@ -112,7 +116,8 @@ snap() {
         echo "d $n $(stat -c '%a %u:%g' "$f") $l"
       else
         extra=
-        case "$f" in */backups/*) extra=" m=$(stat -c %y "$f") a=$(stat -c %x "$f")" ;; esac
+        # java.nio, the only way to set times from the root process, keeps microseconds
+        case "$f" in */backups/*) extra=" m=$(stat -c %y "$f" | us) a=$(stat -c %x "$f" | us)" ;; esac
         echo "f $n $(stat -c '%a %u:%g %s' "$f") $l $(sha "$f")$extra"
       fi
     done | LC_ALL=C sort
