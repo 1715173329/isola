@@ -1295,7 +1295,9 @@ function viewEngine() {
   const host = root ? `${ROOTS[root] || root} · ${ZYGISKS[zy] || zy || '?'}` : '';
   const detail = kv1(S.status, 'ENGINE_DETAIL');
   let hint = S.failure || '';
-  if (!hint && st === 'refused') hint = `Storage Isolation is active${detail ? `: ${detail}` : ''}`;
+  const pending = kv1(S.status, 'ENGINE_PENDING');
+  if (!hint && (pending === 'disable' || pending === 'remove')) hint = 'Engine turns off at reboot.';
+  else if (!hint && st === 'refused') hint = `Storage Isolation is active${detail ? `: ${detail}` : ''}`;
   else if (!hint && st === 'error' && detail) hint = detail;
   else if (!hint && zy === 'none') hint = 'No Zygisk: nothing is isolated.';
   else if (!hint && kv1(S.status, 'HOST_DENYLIST') === 'enforced') hint = 'DenyList is on: listed apps aren’t isolated.';

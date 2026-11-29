@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Host tests for sirm.sh: `loaded` and `restart` on the Storage Isolation backend,
-# and the write path (stage-begin, stage-append, apply, commit, restore) in write.sh.
+# the write path (stage-begin, stage-append, apply, commit, restore) in write.sh,
+# and the engine path (pending, isolad start) in engine.sh.
 # Runs sirm.sh under a POSIX shell (dash if installed) with stub id, pidof,
 # logcat and sha256sum on PATH and SIRM_TEST_ROOT pointing at a temp dir.
 # No device, no root. Fictional data only.
@@ -89,6 +90,8 @@ ok() {
 
 # shellcheck source=tests/sirm/write.sh
 . "$PWD/tests/sirm/write.sh"
+# shellcheck source=tests/sirm/engine.sh
+. "$PWD/tests/sirm/engine.sh"
 
 # --- cases -------------------------------------------------------------------
 
@@ -188,5 +191,6 @@ t_other_pid_lines_only
 t_server_down
 t_restart_writes_cache
 write_cases
+engine_cases
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

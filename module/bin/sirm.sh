@@ -61,7 +61,26 @@ ISOLAD=$ENGINE_DIR/bin/isolad
 ENGINE_API_OK=1
 
 engine_installed() {
-  [ -x "$ISOLAD" ] && [ ! -e "$ENGINE_DIR/disable" ] && [ ! -e "$ENGINE_DIR/remove" ]
+  [ -x "$ISOLAD" ] || return 1
+  [ ! -e "$ENGINE_DIR/disable" ] && [ ! -e "$ENGINE_DIR/remove" ] && return 0
+  # Engine 0.2.0+: a disable or remove file takes effect at the next reboot, and the
+  # running engine keeps isolating until then. Stay on it while it says pending=.
+  engine_pending_running
+}
+
+# 0 when engine >= 0.2.0 is running with pending=disable or pending=remove.
+engine_pending_running() {
+  { engine_probe && ver_ge "$EVERSION" 0.2.0; } || return 1
+  p=$("$ISOLAD" status 2>/dev/null | rec_val engine pending)
+  [ -n "$p" ] && [ "$p" != - ]
+}
+
+# ver_ge <a> <b>: dotted version a >= b (numeric parts; "0.2.0-rc1" counts as 0.2.0)
+ver_ge() {
+  awk -v a="$1" -v b="$2" 'BEGIN {
+    split(a, x, "."); split(b, y, ".")
+    for (i = 1; i <= 3; i++) { p = x[i] + 0; q = y[i] + 0; if (p != q) exit !(p > q) }
+    exit 0 }'
 }
 
 # value of <key> in the first record of kind <kind>, from stdin
@@ -113,7 +132,7 @@ pct_ascii() {
 engine_summary() {
   awk '
     function v(k,   i) { for (i = 2; i <= NF; i++) if (index($i, k "=") == 1) return substr($i, length(k) + 2); return "" }
-    $1 == "engine" { print "SERVER_PID=" v("pid") }
+    $1 == "engine" { print "SERVER_PID=" v("pid"); if (v("pending") != "") print "ENGINE_PENDING=" v("pending") }
     $1 == "rules" {
       print "RULES_STATE=" v("state"); print "RULES_TOTAL=" v("total"); print "RULES_ENABLED=" v("enabled")
       print "RULES_ACTIVE=" v("active"); print "RULES_WATCHING=" v("watching")
@@ -146,6 +165,7 @@ engine_die() {
   case "$ERC" in
     3) die "Isola Engine is not running" ;;
     6) die "Isola Engine refused to start: ${EMSG:-Storage Isolation is active}" ;;
+    7) die "Isola Engine needs root" ;;
     *) die "Isola Engine: ${ECODE:-exit $ERC}${EMSG:+: $EMSG}" ;;
   esac
 }
@@ -178,8 +198,12 @@ engine_restart() {
   old=
   [ "$ERC" = 0 ] && old=$(printf '%s\n' "$EOUT" | rec_val engine pid)
   echo "OLD_PID=$old"
-  if [ "$ERC" = 3 ]; then
-    # same start as the engine's service.sh
+  if [ "$ERC" = 3 ] && ver_ge "$EVERSION" 0.2.0; then
+    # 0.2.0+: `isolad start` brings the daemon up and waits up to 5 s for it
+    # (exit 0 running, 3 not running, 6 refused, 7 not root)
+    engine_call start
+  elif [ "$ERC" = 3 ]; then
+    # 0.1.0: the same start as its service.sh
     setsid "$ISOLAD" daemon </dev/null >/dev/null 2>&1 &
     i=0
     while [ $i -lt 50 ]; do

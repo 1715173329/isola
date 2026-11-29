@@ -76,6 +76,10 @@ A caller decides that a call succeeded when the exit code is 0 and there is no
   from `isolad` (api=1), and their replies start with `BACKEND=engine`. An engine
   whose api isn't 1 is reported, not used: `ENGINE_STATE=unsupported` in `status`,
   and an `ERROR=` from `restart`.
+  - Engine 0.2.0 and later: a `disable` or `remove` file takes effect at the next
+    reboot. While a running engine reports `pending=disable` or `pending=remove`,
+    `sirm.sh` stays on the engine. Engine 0.1.0 with either file uses Storage
+    Isolation, as in 2.1.
 - **Storage Isolation**, Rikka's server, when the engine isn't there. Those four
   commands then use `pidof`, `logcat` and `/proc`, and print no `BACKEND` key.
 
@@ -127,7 +131,7 @@ in flight at a time.
 
 | Command | Reply | Writes |
 |---|---|---|
-| `status` | Storage Isolation: `CONFIG_EXISTS=0\|1`, `CONFIG_SHA=<sha\|none>`, `SERVER_PID`, `SERVER_VERSION`, `DAEMON_PID`, `SDK`, `ZYGISK_MODULE=0\|1`, `ZYGISK_VERSION`, `NOTIFY=0\|1`, `WATCH_PID`. Engine: `CONFIG_EXISTS`, `CONFIG_SHA`, `BACKEND=engine`, `ENGINE_API`, `ENGINE_VERSION`, `ENGINE_STATE=running\|stopped\|refused\|error\|unsupported`, `SERVER_PID` (isolad's PID; empty unless `running`), with `running`: `RULES_STATE`, `RULES_TOTAL`, `RULES_ENABLED`, `RULES_ACTIVE`, `RULES_WATCHING`, `RULES_ERROR` (only when set), `HOST_ROOT`, `HOST_ZYGISK`, `HOST_DENYLIST`; with `refused` or `error`: `ENGINE_DETAIL`; then `SDK`, `NOTIFY`, `WATCH_PID` | none |
+| `status` | Storage Isolation: `CONFIG_EXISTS=0\|1`, `CONFIG_SHA=<sha\|none>`, `SERVER_PID`, `SERVER_VERSION`, `DAEMON_PID`, `SDK`, `ZYGISK_MODULE=0\|1`, `ZYGISK_VERSION`, `NOTIFY=0\|1`, `WATCH_PID`. Engine: `CONFIG_EXISTS`, `CONFIG_SHA`, `BACKEND=engine`, `ENGINE_API`, `ENGINE_VERSION`, `ENGINE_STATE=running\|stopped\|refused\|error\|unsupported`, `SERVER_PID` (isolad's PID; empty unless `running`), with `running`: `ENGINE_PENDING=-\|disable\|remove` (engine 0.2.0+ only; not `-` means the engine turns off at reboot), `RULES_STATE`, `RULES_TOTAL`, `RULES_ENABLED`, `RULES_ACTIVE`, `RULES_WATCHING`, `RULES_ERROR` (only when set), `HOST_ROOT`, `HOST_ZYGISK`, `HOST_DENYLIST`; with `refused` or `error`: `ENGINE_DETAIL`; then `SDK`, `NOTIFY`, `WATCH_PID` | none |
 | `read` | `SHA=<sha256>` on the first line, then the file's raw bytes unchanged. `ERROR=` if there is no file | none |
 | `apps` | One record per package for user 0: `<user\|system>` `<package>` `<uid>` `<sharedUserId\|->` `<targetSdk>` `<perms\|->` `<firstInstall\|->` `<lastUpdate\|->`. `perms` letters: `R` read storage, `W` write storage, `M` any `READ_MEDIA_*`, `A` All files access | temp files in the data dir, removed |
 | `appinfo <pkg>…` | `MANAGE=<pkg> <allow\|deny\|ignore\|default\|…>` (the `MANAGE_EXTERNAL_STORAGE` app-op), `SKIP=` | none |
@@ -158,7 +162,7 @@ exits, whatever the outcome. So it never touches a WebUI stage that is in progre
 | Command | Reply | Writes |
 |---|---|---|
 | `backup` | `BACKUP=<path>`, or nothing when there is no file | a backup |
-| `restart [n]` | Storage Isolation: kills the server so its daemon respawns it, and waits for up to `n` "Added package" lines. `OLD_PID`, `NEW_PID`, `CONFIG_LOADED=0\|1`, `ADDED=`, `OBSERVER=`, `SERVER_ERROR=`, `OK=1`. `ERROR=` if the daemon isn't running, or the server isn't back within 15 s. Engine: starts `isolad` if it is stopped, then reloads: `BACKEND=engine`, `OLD_PID`, `NEW_PID`, `RULES_*`, `HOST_*`, then the `loaded` engine records, then `OK=1` | Storage Isolation: `loaded.cache` |
+| `restart [n]` | Storage Isolation: kills the server so its daemon respawns it, and waits for up to `n` "Added package" lines. `OLD_PID`, `NEW_PID`, `CONFIG_LOADED=0\|1`, `ADDED=`, `OBSERVER=`, `SERVER_ERROR=`, `OK=1`. `ERROR=` if the daemon isn't running, or the server isn't back within 15 s. Engine: starts `isolad` if it is stopped (0.2.0+: `isolad start`; 0.1.0: `isolad daemon` as its `service.sh` did), then reloads: `BACKEND=engine`, `OLD_PID`, `NEW_PID`, `RULES_*`, `HOST_*`, then the `loaded` engine records, then `OK=1` | Storage Isolation: `loaded.cache` |
 | `force-stop <pkg>…` | `STOPPED=<pkg>` for each app stopped for user 0, `SKIP=` | none (it stops apps) |
 | `notify on\|off` | `NOTIFY=0\|1`, `WATCH_PID` | `settings`; `on` starts the watcher and clears `known-apps` |
 | `watch-start` | `WATCH_PID` | starts the watcher when `notify` is on |
