@@ -1,10 +1,12 @@
 // Fake KernelSU bridge + sirm.sh for desktop testing (dev/index.html). Fictional data only.
 // Backend: Storage Isolation by default; `#engine` (running), `#engine=stopped`,
 // `#engine=refused` or `#engine=unsupported` in the URL fakes Isola Engine instead.
+// `#loaded=unknown` fakes a rotated logcat with no cache (Rules: Unknown until a restart);
+// `#loaded=cache` answers from sirm.sh's cache.
 (() => {
   const hash = new URLSearchParams(location.hash.slice(1));
   const fs = { config: window.__SAMPLE__, stageB64: '', backups: [], pid: 4242, notify: '1', watch: '777', fresh: ['org.example.notes'],
-    engine: hash.has('engine') ? (hash.get('engine') || 'running') : null };
+    engine: hash.has('engine') ? (hash.get('engine') || 'running') : null, loaded: hash.get('loaded') || 'logcat' };
   if (fs.engine && fs.engine !== 'running') fs.pid = 0;
   const apps = [
     ['user', 'com.tencent.mm', 10391, '-', 'WeChat', 35, 'RM'], ['user', 'com.quark.clouddrive', 10370, '-', 'Quark', 30, 'RWM'],
@@ -100,7 +102,11 @@
       case 'apps': return apps.map((x) => [x[0], x[1], x[2], x[3], x[5], x[6] || '-', '2026-11-0' + (x[2] % 9 + 1) + ' 10:00:00', '2026-11-2' + (x[2] % 7) + ' 12:00:00'].join('\t')).join('\n') + '\n';
       case 'appinfo': return args.map((p) => `MANAGE=${p} ${p === 'pl.solidexplorer2' ? 'allow' : 'default'}`).join('\n') + '\n';
       case 'dirs': return dirs(args[0] || '', Number(args[1] || 1)) + '\n';
-      case 'loaded': return `SERVER_PID=${fs.pid || ''}\n${fs.pid ? serverLog() : ''}\n`;
+      case 'loaded': {
+        if (!fs.pid) return 'SERVER_PID=\n';
+        if (fs.loaded === 'unknown') return `SERVER_PID=${fs.pid}\nCONFIG_LOADED=unknown\nLOADED_SOURCE=none\n`;
+        return `SERVER_PID=${fs.pid}\n${serverLog()}\nLOADED_SOURCE=${fs.loaded}\n`;
+      }
       case 'stage-begin': fs.stageB64 = ''; return 'OK=1\n';
       case 'stage-append': fs.stageB64 += args[0]; return 'OK=1\n';
       case 'apply': {
@@ -114,6 +120,7 @@
       }
       case 'restart': {
         const old = fs.pid; fs.pid = (fs.pid || 4242) + 101;
+        if (fs.loaded === 'unknown') fs.loaded = 'cache'; // restart caches what the new server logged
         return `OLD_PID=${old || ''}\nNEW_PID=${fs.pid}\n${serverLog()}\nOK=1\n`;
       }
       case 'force-stop': return args.map((p) => `STOPPED=${p}`).join('\n') + '\n';

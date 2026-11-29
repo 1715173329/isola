@@ -96,7 +96,7 @@ const S = {
   toastTimer: null,
   applying: false,
   failure: null,
-  loaded: null, // { ok, total, observers }
+  loaded: null, // { ok, total, observers } or { unknown: true }
   live: {}, // pkg -> { pids, isolated, at }
   manage: {}, // pkg -> appop mode
   dirs: new Map(), // path|depth -> [{ path, kids }] or 'missing'
@@ -371,6 +371,8 @@ async function checkLoaded() {
   try {
     const { kv } = await run('loaded');
     if (kv1(kv, 'CONFIG_LOADED') === '1' || (kv.BACKEND && kv1(kv, 'SERVER_PID'))) S.loaded = verify(kv, S.disk.cfg);
+    // The server's log lines rotated out and sirm.sh has no cache for this server and file.
+    else if (kv1(kv, 'CONFIG_LOADED') === 'unknown') S.loaded = { unknown: true };
   } catch (_) { /* best effort */ }
   if (S.sheet === 'server') render();
 }
@@ -1279,6 +1281,7 @@ function rulesText(pid) {
   const L = S.loaded;
   if (!pid) return 'Not loaded';
   if (!L) return 'Not checked';
+  if (L.unknown) return 'Unknown · restart to check';
   return `${L.ok}/${L.total} loaded${L.absent ? ` · ${L.absent} not installed` : ''}`;
 }
 

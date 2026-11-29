@@ -4,9 +4,11 @@
 # All output is line-oriented "KEY=value" or tab-separated records so the
 # WebUI (and humans over adb) can parse it without jq.
 
-SI_DIR=/data/adb/storage-isolation
+# Test-only: tests/sirm/run.sh points this at a temp dir. Unset on a device.
+ROOT=${SIRM_TEST_ROOT:-}
+SI_DIR=$ROOT/data/adb/storage-isolation
 CONFIG=$SI_DIR/configuration.json
-DATA_DIR=/data/adb/storage_isolation_rule_manager
+DATA_DIR=$ROOT/data/adb/storage_isolation_rule_manager
 BACKUP_DIR=$DATA_DIR/backups
 STAGE=$DATA_DIR/staging.json
 KEEP_BACKUPS=30
@@ -16,6 +18,7 @@ SETTINGS=$DATA_DIR/settings
 KNOWN=$DATA_DIR/known-apps
 NEW_APPS=$DATA_DIR/new-apps
 WATCH_PID=$DATA_DIR/watch.pid
+LOADED_CACHE=$DATA_DIR/loaded.cache
 
 umask 077
 
@@ -52,7 +55,7 @@ server_pid() {
 # unchanged. The engine's output keys add BACKEND=engine and ENGINE_*/RULES_*/
 # HOST_* and keep the old keys (SERVER_PID, CONFIG_LOADED, ADDED, MOUNT).
 
-ENGINE_DIR=/data/adb/modules/isola_engine
+ENGINE_DIR=$ROOT/data/adb/modules/isola_engine
 ISOLAD=$ENGINE_DIR/bin/isolad
 ENGINE_API_OK=1
 
@@ -484,8 +487,11 @@ cmd_restart() {
   done
   sleep 0.3
   kill $lp 2>/dev/null
-  report_server_log "$log" "$new"
-  rm -f "$log"
+  rep=$DATA_DIR/restart.rep
+  report_server_log "$log" "$new" > "$rep"
+  cat "$rep"
+  grep -qx 'CONFIG_LOADED=1' "$rep" && save_loaded "$rep" "$new"
+  rm -f "$log" "$rep"
   echo "OK=1"
 }
 
@@ -497,7 +503,26 @@ report_server_log() {
   grep -E "^E/[^(]*\( *$2\): " "$1" | grep -vE 'DenyList|magisk|SQLite|:[[:space:]]+at |Caused by|[.][.][.] [0-9]+ more' | head -5 | sed 's/^/SERVER_ERROR=/'
 }
 
-# loaded: what the running server loaded, from the logcat buffer (may have rotated).
+# The last report that had the server's config line, keyed by server PID and
+# rule file SHA, so `loaded` still answers after logcat rotates:
+#   PID=<pid>  SHA=<sha256>  then the report_server_log lines.
+# save_loaded <report file> <pid>
+save_loaded() {
+  { echo "PID=$2"; echo "SHA=$(sha_of "$CONFIG")"; cat "$1"; } > "$LOADED_CACHE.tmp" &&
+    mv -f "$LOADED_CACHE.tmp" "$LOADED_CACHE"
+}
+
+# cached_loaded <pid>: print the cached report if it is for this PID and the current file.
+cached_loaded() {
+  [ -f "$LOADED_CACHE" ] || return 1
+  [ "$(sed -n 1p "$LOADED_CACHE")" = "PID=$1" ] || return 1
+  [ "$(sed -n 2p "$LOADED_CACHE")" = "SHA=$(sha_of "$CONFIG")" ] || return 1
+  tail -n +3 "$LOADED_CACHE"
+}
+
+# loaded: what the running server loaded. From the logcat buffer when it still
+# has the server's config line, else from the cache, else CONFIG_LOADED=unknown.
+# LOADED_SOURCE=logcat|cache|none says which.
 cmd_loaded() {
   if engine_installed; then engine_loaded; return; fi
   ensure_dirs
@@ -505,9 +530,22 @@ cmd_loaded() {
   echo "SERVER_PID=$pid"
   [ -n "$pid" ] || return 0
   log=$DATA_DIR/loaded.log
+  rep=$DATA_DIR/loaded.rep
   logcat -d -v brief 'StorageRedirect:V' '*:S' > "$log" 2>/dev/null
-  report_server_log "$log" "$pid"
+  report_server_log "$log" "$pid" > "$rep"
   rm -f "$log"
+  if grep -qx 'CONFIG_LOADED=1' "$rep"; then
+    cat "$rep"
+    echo "LOADED_SOURCE=logcat"
+    save_loaded "$rep" "$pid"
+  elif cached_loaded "$pid"; then
+    echo "LOADED_SOURCE=cache"
+  else
+    echo "CONFIG_LOADED=unknown"
+    grep '^SERVER_ERROR=' "$rep"
+    echo "LOADED_SOURCE=none"
+  fi
+  rm -f "$rep"
 }
 
 # force-stop <pkg>... (user 0) so the next launch picks up the new mounts

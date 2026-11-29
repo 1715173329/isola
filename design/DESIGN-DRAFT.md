@@ -142,7 +142,7 @@ The motion is short and never blocks the next tap. It is turned off under reduce
 ## Built differently from the draft
 
 - The DenyList warning [A6] isn't shown: KernelSU has no reliable way to detect it.
-- After a reboot the server sheet may say "Not checked" until the next restart, because the server's log lines rotate out of the logcat buffer quickly.
+- The server's log lines rotate out of the logcat buffer quickly. Isola caches the last count it read for the running server and rule file; with neither log nor cache (after a reboot, or after the file changed) the *Rules* row says "Unknown · restart to check".
 - Exporting a file needs the isolated app to save it; files written by root aren't exported.
 
 ## With Isola Engine (2.x)
