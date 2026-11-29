@@ -29,7 +29,7 @@ A() { adb -s "$SERIAL" "$@"; }
 SU() { A shell "su -c '$1'"; }
 
 # ---- build (no device) --------------------------------------------------------------
-"$REPO/android/gradlew" -q -p "$HERE" dexJar 2> >(grep -v -e 'Kotlin metadata' -e '^\s*at com.android.tools.r8' -e '^com.android.tools.r8' -e '^\s*at java.base' -e '^$' >&2)
+"$REPO/android/gradlew" -q -p "$HERE" dexJar 2> >(grep -v -e 'etadata' -e '^Info:' -e '^Warning:' -e '^\s*at com.android.tools.r8' -e '^com.android.tools.r8' -e '^\s*at java.base' -e '^$' >&2)
 rm -rf "$FX"
 mkdir -p "$FX"
 notes='{"packages":[{"user_id":0,"package_name":"org.example.notes","enabled":'

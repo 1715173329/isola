@@ -25,6 +25,9 @@ sourceSets {
             android.dir("root/src/main/kotlin/io/github/nongfsq/isola/root/writer"),
             "src",
         )
+        // InProcessRuleWriter needs the rest of :root (RuleWriter, CommitOutcome); it only
+        // maps the reply with CommitOutcome.from, which :root's JVM tests cover.
+        kotlin.exclude("**/InProcessRuleWriter.kt")
     }
 }
 

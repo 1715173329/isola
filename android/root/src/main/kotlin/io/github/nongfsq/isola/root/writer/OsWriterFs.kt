@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
  * `Os` has no `fsetxattr` or `futimens`, so the label and the times are set by path
  * while the file is open.
  */
-public class OsWriterFs : WriterFs {
+internal class OsWriterFs : WriterFs {
     override fun stat(path: String): FileStat? =
         try {
             Os.stat(path).toFileStat()
