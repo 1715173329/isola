@@ -1,5 +1,8 @@
 # Progress
 
+## 2026-11-29 — R3 done: what starts Storage Isolation's server at boot
+- Read-only observation on the Pixel (owner-approved): the `zygisk-storage-isolation` module starts it, so P6 step 2.1 (disable the module) also covers step 2.2. Evidence: `docs/evidence/R3-si-boot-starter-2026-11-29.md`. Owner also decided P6 open point 1: a session runs the phone steps and asks the owner before each. Next: R5 (P6 on the Pixel).
+
 ## 2026-11-28 — engine P6 step 0.1 done (roadmap R4)
 - Isola Engine rebuilt at `7a4cd2e`; all emulator suites pass (p1–p5, p5boot), zip sha256 `8d79750a…2889141`. Evidence in the engine repo: `docs/evidence/P6-step0.1-2026-11-28.md`. Next: R3 on the Pixel (needs the owner's approval) and P6 open point 1.
 
