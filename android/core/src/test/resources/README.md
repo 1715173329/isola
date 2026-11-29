@@ -16,3 +16,5 @@ All data is fictional or uses public system package names.
   `edits*.json` have no trailing newline on purpose: their bytes are compared exactly.
   `status-pending-{disable,remove}.txt` are the 0.2.0 `14-status` golden with only the
   `pending` value changed (no golden of a turned-off engine exists).
+  `p2-seed.json` is the engine's fictional `test/fixtures/p2-configuration.json`, copied
+  unchanged: the rule file the AVD is seeded with.
