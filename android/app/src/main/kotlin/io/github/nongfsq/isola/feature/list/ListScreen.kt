@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,20 +13,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -34,21 +43,24 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.nongfsq.isola.R
-import io.github.nongfsq.isola.core.apps.AppListModel
 import io.github.nongfsq.isola.core.apps.AppRow
 import io.github.nongfsq.isola.data.AppContainer
+import io.github.nongfsq.isola.ui.components.AppIconSize
 import io.github.nongfsq.isola.ui.components.BannerAction
 import io.github.nongfsq.isola.ui.components.BannerKind
 import io.github.nongfsq.isola.ui.components.GroupLabel
 import io.github.nongfsq.isola.ui.components.GroupPosition
+import io.github.nongfsq.isola.ui.components.IconSource
 import io.github.nongfsq.isola.ui.components.IsolaBanner
 import io.github.nongfsq.isola.ui.components.IsolaLayout
+import io.github.nongfsq.isola.ui.components.LocalIconSource
 import io.github.nongfsq.isola.ui.components.SearchField
 import io.github.nongfsq.isola.ui.components.SkeletonRow
 import io.github.nongfsq.isola.ui.components.StatusPill
 import io.github.nongfsq.isola.ui.components.groupItem
 import io.github.nongfsq.isola.ui.theme.IsolaMotion
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** S1, wired to the app's shared objects. */
 @Composable
@@ -76,6 +88,9 @@ fun ListScreen(
                 onOpen = onOpenApp,
                 onReload = vm::reload,
                 onStart = vm::startBackend,
+                onOptions = vm::onOptions,
+                onRefresh = vm::refresh,
+                onDismissNew = vm::dismissNew,
             ),
     )
 }
@@ -88,6 +103,9 @@ data class ListActions(
     val onReload: () -> Unit = {},
     val onStart: () -> Unit = {},
     val onOpenServer: (() -> Unit)? = null,
+    val onOptions: (ListOptions) -> Unit = {},
+    val onRefresh: () -> Unit = {},
+    val onDismissNew: () -> Unit = {},
 )
 
 /** S1 from a [ListUi]: stateless, so the Compose tests drive it directly. */
@@ -100,6 +118,8 @@ fun ListContentScreen(
     val page = IsolaTheme.colors.page
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val backendName = stringResource(if (ui.engine) R.string.backend_engine else R.string.backend_server)
+    val listState = rememberLazyListState()
+    PrefetchIcons(listState, (ui.content as? ListContent.Rows)?.model)
     Scaffold(
         containerColor = page,
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -127,6 +147,7 @@ fun ListContentScreen(
             contentAlignment = Alignment.TopCenter,
         ) {
             LazyColumn(
+                state = listState,
                 contentPadding =
                     PaddingValues(
                         start = IsolaLayout.Gutter,
@@ -140,12 +161,13 @@ fun ListContentScreen(
                         query = ui.query,
                         onQuery = actions.onQuery,
                         modifier = Modifier.padding(bottom = IsolaLayout.GroupGap),
+                        trailing = { FilterButton(ui.options, actions.onOptions, actions.onRefresh) },
                     )
                 }
                 banners(ui, actions)
                 when (val content = ui.content) {
                     ListContent.Skeleton -> skeleton()
-                    is ListContent.Rows -> rows(content.model, ui.query, actions)
+                    is ListContent.Rows -> rows(content.model, ui.query, ui.options.changed, actions)
                 }
             }
         }
@@ -197,8 +219,9 @@ private fun LazyListScope.skeleton() {
 }
 
 private fun LazyListScope.rows(
-    model: AppListModel,
+    model: ListModel,
     query: String,
+    filtered: Boolean,
     actions: ListActions,
 ) {
     val search = model.search
@@ -207,18 +230,26 @@ private fun LazyListScope.rows(
             GroupLabel(pluralStringResource(R.plurals.search_count, search.size, search.size))
         }
         if (search.isEmpty()) {
-            item(key = "search-none", contentType = "hint") {
-                Text(
-                    stringResource(R.string.search_none, query.trim()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = IsolaLayout.GroupGap),
-                )
-            }
+            item(
+                key = "search-none",
+                contentType = "hint",
+            ) { CentredHint(stringResource(R.string.search_none, query.trim())) }
         }
+        // Search typing has no item animation (addendum I2): results replace at once.
         group(search, actions, animate = false)
         return
+    }
+    if (filtered && model.empty) {
+        // Not the first-run hint: rules may exist, the filters only hide them.
+        item(key = "filter-none", contentType = "hint") { CentredHint(stringResource(R.string.filter_none)) }
+        return
+    }
+    if (model.fresh.isNotEmpty()) {
+        stickyHeader(key = "label-new", contentType = "label-action") {
+            NewGroupLabel(model.fresh.size, actions.onDismissNew)
+        }
+        group(model.fresh, actions, animate = true)
+        item(key = "gap-new", contentType = "gap") { Spacer(Modifier.height(IsolaLayout.GroupGap)) }
     }
     if (model.firstRun) {
         item(key = "first-run", contentType = "banner") {
@@ -239,10 +270,72 @@ private fun LazyListScope.rows(
         group(model.isolated, actions, animate = true)
         item(key = "gap-isolated", contentType = "gap") { Spacer(Modifier.height(IsolaLayout.GroupGap)) }
     }
-    stickyHeader(key = "label-apps", contentType = "label") {
-        GroupLabel(stringResource(R.string.group_apps), Modifier.background(IsolaTheme.colors.page))
+    if (model.apps.isNotEmpty()) {
+        stickyHeader(key = "label-apps", contentType = "label") {
+            GroupLabel(stringResource(R.string.group_apps), Modifier.background(IsolaTheme.colors.page))
+        }
+        group(model.apps, actions, animate = true)
     }
-    group(model.apps, actions, animate = true)
+}
+
+/** A one-line hint in place of a group: no search match, or nothing left by the filters. */
+@Composable
+private fun CentredHint(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(vertical = IsolaLayout.GroupGap),
+    )
+}
+
+/**
+ * "New · N" with **Dismiss** (2.1's new-apps group). The label lines up with the other
+ * group labels; the text button keeps its 48 dp target and ends at the group's edge.
+ */
+@Composable
+private fun NewGroupLabel(
+    count: Int,
+    onDismiss: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().background(IsolaTheme.colors.page),
+    ) {
+        Text(
+            stringResource(R.string.group_new_count, count),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(start = IsolaLayout.Gutter).semantics { heading() },
+        )
+        TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_dismiss)) }
+    }
+}
+
+/**
+ * Prefetches icons one screen ahead of the last visible row (ADR-0001 "Icons"), so a fling
+ * lands on real icons. Without an [IconSource] (tests) it does nothing.
+ */
+@Composable
+private fun PrefetchIcons(
+    state: LazyListState,
+    model: ListModel?,
+) {
+    val source = LocalIconSource.current ?: return
+    val px = with(LocalDensity.current) { AppIconSize.roundToPx() }
+    val order = model?.order ?: return
+    LaunchedEffect(source, order, px) {
+        val index = HashMap<String, Int>(order.size * 2).also { m -> order.forEachIndexed { i, k -> m[k] = i } }
+        snapshotFlow {
+            val visible = state.layoutInfo.visibleItemsInfo
+            val last = visible.asReversed().firstNotNullOfOrNull { index[it.key] } ?: -1
+            last to visible.size
+        }.distinctUntilChanged().collect { (last, count) ->
+            val from = last + 1
+            if (from < order.size) source.prefetch(order.subList(from, minOf(order.size, from + count)), px)
+        }
+    }
 }
 
 /** One group's rows as lazy items. Keys are the row keys, so a re-sort moves rows between groups. */

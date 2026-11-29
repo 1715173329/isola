@@ -35,8 +35,8 @@ import io.github.nongfsq.isola.ui.theme.IsolaTheme
 
 /**
  * S1's search field (addendum F "Search"): a `field` pill with a leading search icon and a
- * clear button while there is text. It filters the list below; there is no overlay. NA3.a
- * adds the filter icon (the trailing slot after clear) and its menu.
+ * clear button while there is text. It filters the list below; there is no overlay. The
+ * [trailing] slot after clear holds S1's filter button.
  *
  * The field owns its text: [query] seeds it once, and [onQuery] hears every change.
  */

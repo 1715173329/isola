@@ -31,7 +31,8 @@ class AppContainer(
 ) {
     val root = RootConnection(app, scope)
     val rules = RulesController(root, scope, SystemClock::elapsedRealtime)
-    val packages = PackageSource(app.packageManager)
+    val packages = PackageSource(app.packageManager, LabelCache(app.filesDir))
+    val icons = IconLoader(app.packageManager, app.cacheDir, packages)
     private val snapshots = SnapshotStore(app.filesDir)
 
     /** Completes when the snapshot (if any) is showing; the splash screen waits for it. */
