@@ -21,6 +21,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.nongfsq.isola.data.AppContainer
 import io.github.nongfsq.isola.feature.app.AppPageScreen
+import io.github.nongfsq.isola.feature.exports.ExportsScreen
 import io.github.nongfsq.isola.feature.list.ListScreen
 import io.github.nongfsq.isola.ui.theme.IsolaMotion
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
@@ -50,6 +51,12 @@ fun IsolaNavHost(
         }
         composable(Routes.APP, arguments = listOf(navArgument(Routes.ARG_PKG) { type = NavType.StringType })) { entry ->
             AppPageScreen(container, pkg = entry.pkgArg(), onBack = { nav.popBackStack() })
+        }
+        composable(
+            Routes.EXPORTS,
+            arguments = listOf(navArgument(Routes.ARG_PKG) { type = NavType.StringType }),
+        ) { entry ->
+            ExportsScreen(container, pkg = entry.pkgArg(), onBack = { nav.popBackStack() })
         }
     }
 }

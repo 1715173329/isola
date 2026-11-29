@@ -7,7 +7,7 @@ the ADR. Contract for `sirm.sh`: [`sirm-contract.md`](sirm-contract.md). Engine 
 
 ## The interface
 
-`IIsolaRoot.aidl`, version 1, not released yet. Once released, calls are only added,
+`IIsolaRoot.aidl`, version 2, not released yet. Once released, calls are only added,
 never changed, and `VERSION` goes up with each addition (ADR-0001's `legacy`,
 `listDirs`, `backups`, `mounts` and `manageStorageOps` come with NA3).
 
@@ -17,6 +17,17 @@ never changed, and `VERSION` goes up with each addition (ADR-0001's `legacy`,
 | `engine(command)` | `isolad status`, `rules` or `version`; anything else is refused with exit 2 and nothing runs | `ExecResult` |
 | `commit(sha, bytes)` | the `RuleWriter` (below) | `CommitResult` |
 | `reload(n)` | `sh <bundled sirm.sh> restart <n>` | `ExecResult` |
+
+Version 2 (NA3.c) appends five calls; `ServerOps` holds them, and `:core`'s `ServerGateway`
+is their app-side view:
+
+| Call | Runs | Returns |
+| --- | --- | --- |
+| `legacy()` | `sh <bundled sirm.sh> status`, then `loaded`: Storage Isolation's server facts, with `LOADED_SOURCE` (roadmap S5) | `ExecResult` |
+| `backups()` | java.io: `backups/configuration-*.json` by `sirm.sh`'s name scheme, newest first by mtime (as `ls -t`); the newest 10 with their bytes, within a 512 KiB reply budget | `BackupsBlob` |
+| `restore(file, sha)` | `sirm.sh restore`'s checks (a backup name, inside `backups/` by real path, no link), then the backup's bytes through `RootOps.commit`: the same `RuleWriter`, SHA check, backup first and write lock as every write | `CommitResult` |
+| `mounts(pkgs)` | `sirm.sh mounts` semantics: `isolad mounts` primary records when the engine is the backend, else `/proc/<pid>/mountinfo`; `SKIP=` for bad names | `ExecResult` |
+| `diagnostics()` | N7's report (`DiagnosticsReport`): the backend, `isolad status` and `version`, the rule file's sha256, size, owner, mode and label (never its content), the engine health grep over `logcat -d -s IsolaEngine`, or Storage Isolation's `E/` lines | `String` |
 
 - **No `sirm.sh` on the read path** (Amendment 1). `:core`'s
   `BackendStatus.from(BackendProbe, …)` judges the facts `readState` collects with the

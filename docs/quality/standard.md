@@ -169,6 +169,8 @@ once 3.0 ships).
     flight, batching, rollback, Undo, the B11 replay) across classes.
   - `@Suppress("TooManyFunctions")` on `JsonText.Parser`: a recursive-descent parser has one
     function per grammar rule.
+  - `@Suppress("TooManyFunctions")` on `RootConnection` (NA3.c): it is the one Binder client,
+    with one small function per AIDL call; the calls grow with the interface.
   - Android lint `GradleDependency`, `NewerVersionAvailable`, `AndroidGradlePluginVersion`
     disabled: they look up newer versions over the network; versions are pinned and change
     in their own commits.

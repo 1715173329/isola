@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -37,6 +36,8 @@ import io.github.nongfsq.isola.R
 import io.github.nongfsq.isola.core.apps.AppListModel
 import io.github.nongfsq.isola.core.apps.AppRow
 import io.github.nongfsq.isola.data.AppContainer
+import io.github.nongfsq.isola.feature.server.LocalOpenServer
+import io.github.nongfsq.isola.feature.server.ServerEntry
 import io.github.nongfsq.isola.ui.components.BannerAction
 import io.github.nongfsq.isola.ui.components.BannerKind
 import io.github.nongfsq.isola.ui.components.GroupLabel
@@ -45,7 +46,6 @@ import io.github.nongfsq.isola.ui.components.IsolaBanner
 import io.github.nongfsq.isola.ui.components.IsolaLayout
 import io.github.nongfsq.isola.ui.components.SearchField
 import io.github.nongfsq.isola.ui.components.SkeletonRow
-import io.github.nongfsq.isola.ui.components.StatusPill
 import io.github.nongfsq.isola.ui.components.groupItem
 import io.github.nongfsq.isola.ui.theme.IsolaMotion
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
@@ -76,11 +76,12 @@ fun ListScreen(
                 onOpen = onOpenApp,
                 onReload = vm::reload,
                 onStart = vm::startBackend,
+                onOpenServer = LocalOpenServer.current,
             ),
     )
 }
 
-/** What S1 can do. `onOpenServer` arrives with S7 (NA3.c); until then the pill and Details do nothing. */
+/** What S1 can do. `onOpenServer` opens S7 (null outside its host: then the pill and Details do nothing). */
 data class ListActions(
     val onQuery: (String) -> Unit = {},
     val onToggle: (AppRow, Boolean) -> Unit = { _, _ -> },
@@ -99,24 +100,13 @@ fun ListContentScreen(
 ) {
     val page = IsolaTheme.colors.page
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val backendName = stringResource(if (ui.engine) R.string.backend_engine else R.string.backend_server)
     Scaffold(
         containerColor = page,
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
                 title = { Text(stringResource(R.string.list_title)) },
-                actions = {
-                    val pill = ui.pill
-                    if (pill != null) {
-                        StatusPill(
-                            pill,
-                            backendName,
-                            onClick = actions.onOpenServer,
-                            modifier = Modifier.padding(end = 12.dp),
-                        )
-                    }
-                },
+                actions = { ServerEntry(ui.pill, ui.engine, actions.onOpenServer) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = page, scrolledContainerColor = page),
                 scrollBehavior = scroll,
             )

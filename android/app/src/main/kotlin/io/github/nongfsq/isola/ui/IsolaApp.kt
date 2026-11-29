@@ -27,6 +27,8 @@ import io.github.nongfsq.isola.data.AppContainer
 import io.github.nongfsq.isola.data.RulesController
 import io.github.nongfsq.isola.data.RulesEvent
 import io.github.nongfsq.isola.data.RulesPhase
+import io.github.nongfsq.isola.feature.server.NoRuleFileScreen
+import io.github.nongfsq.isola.feature.server.ServerSheetHost
 import io.github.nongfsq.isola.ui.components.FullScreenState
 import io.github.nongfsq.isola.ui.components.IsolaSnackbarHost
 import io.github.nongfsq.isola.ui.components.IsolaSnackbarState
@@ -50,6 +52,11 @@ fun IsolaApp(container: AppContainer) {
     }
     Box(Modifier.fillMaxSize().background(IsolaTheme.colors.page)) {
         when (val phase = state.phase) {
+            // Roadmap S4: the engine runs without a rule file, so offer to create one.
+            RulesPhase.NoFile if state.engineBackend -> {
+                NoRuleFileScreen(container)
+            }
+
             RulesPhase.NoFile -> {
                 CheckAgain(container, R.string.missing_title, stringResource(R.string.missing_line))
             }
@@ -63,7 +70,7 @@ fun IsolaApp(container: AppContainer) {
             }
 
             else -> {
-                IsolaNavHost(container)
+                ServerSheetHost(container) { IsolaNavHost(container) }
             }
         }
         IsolaSnackbarHost(
@@ -121,6 +128,10 @@ private fun feedback(
 
         RulesEvent.Conflict -> {
             SnackbarMessage(res.getString(R.string.msg_conflict))
+        }
+
+        is RulesEvent.Notice -> {
+            SnackbarMessage(event.text, event.action, event.onAction)
         }
 
         is RulesEvent.Failed -> {
