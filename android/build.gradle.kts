@@ -4,6 +4,7 @@
 plugins {
     base
     alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.library) apply false
     alias(libs.plugins.android.lint) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.compose) apply false
@@ -67,7 +68,7 @@ val detektCheck =
         val dir = layout.projectDirectory
         args(
             "--input",
-            listOf("app/src", "core/src").joinToString(",") { dir.dir(it).asFile.path },
+            listOf("app/src", "core/src", "root/src").joinToString(",") { dir.dir(it).asFile.path },
             "--config",
             dir.file("config/detekt.yml").asFile.path,
             "--build-upon-default-config",

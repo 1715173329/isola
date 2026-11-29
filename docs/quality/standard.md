@@ -74,6 +74,12 @@ All of it runs in `./gradlew check` (inside `./scripts/check.sh`) and gates at z
   `warningsAsErrors`, `checkDependencies` on `:app`.
 - Kotlin compiler: `allWarningsAsErrors` in every module; `explicitApi()` in `:core`, so
   its public surface is deliberate.
+- Dependency integrity (NA2): `android/gradle/verification-metadata.xml` pins the sha256
+  of every resolved artifact and its metadata; JitPack serves only the libsu group. A
+  changed or unknown artifact fails resolution. Robolectric (test-only, owner approved
+  2026-11-29) runs offline: its Android SDK jar is a Gradle dependency like any other, so
+  it is pinned too, and Robolectric never downloads at test time. The NA2 additions were
+  also checked against Maven Central's own `.sha256` / `.sha1` files (69 of 69 equal).
 - Shell: ShellCheck `-s sh -S warning` on the module scripts, `-S warning` on the tools
   (`scripts/check.sh`, already in place).
 - Ratchet: none needed. Every tool reports zero today, so the gate is zero findings
@@ -120,7 +126,10 @@ All of it runs in `./gradlew check` (inside `./scripts/check.sh`) and gates at z
 | Android lint issues (`:app`, `:core`) | 0 errors, 0 warnings | stays 0 | `./gradlew check`, 2026-11-29 |
 | Kotlin compiler warnings | 0 | stays 0 (warnings are errors) | same |
 | ShellCheck warnings on module scripts | 0 | stays 0 | `./scripts/check.sh`, 2026-11-29 |
-| `:core` JVM tests | 48 pass, 0 skipped | no skipped or disabled tests | same |
+| `:core` JVM tests | 92 pass, 0 skipped | no skipped or disabled tests | `./gradlew check`, 2026-11-29 (NA2; 48 before) |
+| `:root` JVM tests | 14 pass, 0 skipped | no skipped or disabled tests | same (NA2) |
+| `:app` JVM tests | 31 pass, 0 skipped: 20 plain, 11 Compose UI tests on Robolectric (API 35) | no skipped or disabled tests | same (NA2) |
+| `:app` device tests | 11 Compose UI tests and the root timing test: all pass on emulator-5556 | run on the AVD with the control centre's OK | NA2 sitting, 2026-11-29 |
 | Merged manifests declaring INTERNET | 0 of 2 variants | stays 0 | `:app:check{Debug,Release}NoInternet` |
 
 ## 4. Modification plan
@@ -152,12 +161,19 @@ once 3.0 ships).
   - detekt `ReturnCount` excludes guard clauses: early-return validation reads best.
   - detekt `MagicNumber` ignores enum arguments: an enum argument is the constant's
     definition (CONTROL-API exit codes).
+  - detekt `MagicNumber` ignores property declarations (NA2): a named property is the
+    constant's definition too. It covers the design-token tables (the colour roles
+    generated from `design/native/teal-scheme.json`, easing curves, tile colours).
+  - `@Suppress("TooManyFunctions")` on `RulesController` (NA2): it is one state machine
+    confined to the main thread; splitting it would spread its invariants (one write in
+    flight, batching, rollback, Undo, the B11 replay) across classes.
   - `@Suppress("TooManyFunctions")` on `JsonText.Parser`: a recursive-descent parser has one
     function per grammar rule.
   - Android lint `GradleDependency`, `NewerVersionAvailable`, `AndroidGradlePluginVersion`
     disabled: they look up newer versions over the network; versions are pinned and change
     in their own commits.
-- Re-analysis triggers: `:root` or `:baselineprofile` added; the first Compose screens
+- Re-analysis triggers (`:root` and the first Compose screens arrived with NA2, so a
+  re-analysis is due before NA3 ends): `:root` or `:baselineprofile` added; the first Compose screens
   (NA3); any AGP, Kotlin, detekt or ktlint bump; detekt 2.0 stable (then move off 1.23.8);
   a defect found in `:core` or `sirm.sh` (add a check for its class); the owner rejects a
   rule.

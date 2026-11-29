@@ -1,4 +1,92 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- English only (addendum A, decision 6). Every line is the 2.1 WebUI's copy or the
+     addendum's new copy (Q6); nothing comes from Rikka's app. -->
 <resources>
     <string name="app_name">Isola</string>
+
+    <!-- Backend names, for the pill's spoken label and the banners. -->
+    <string name="backend_server">Server</string>
+    <string name="backend_engine">Engine</string>
+
+    <!-- Status pill (addendum F2). -->
+    <string name="pill_loading">Loading</string>
+    <string name="pill_applying">Applying</string>
+    <string name="pill_applied">Applied</string>
+    <string name="pill_stopped">Stopped</string>
+    <string name="pill_not_applied">Not applied</string>
+    <string name="pill_spoken">%1$s: %2$s</string>
+
+    <!-- S1 list (addendum G1). -->
+    <string name="list_title">Isola</string>
+    <string name="search_hint">Search apps</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="group_isolated">Isolated</string>
+    <string name="group_isolated_count">Isolated · %1$d</string>
+    <string name="group_apps">Apps</string>
+    <plurals name="search_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="search_none">No app matches “%1$s”.</string>
+    <string name="first_run">Flip an app\'s switch to give it its own storage.</string>
+    <string name="isolate_cd">Isolate %1$s</string>
+
+    <!-- Row subtitles. -->
+    <string name="note_own_storage">Own storage only</string>
+    <string name="note_sees_plus">%1$s + %2$s</string>
+    <plurals name="note_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <plurals name="note_exports">
+        <item quantity="one">%1$s · %2$d export</item>
+        <item quantity="other">%1$s · %2$d exports</item>
+    </plurals>
+    <string name="note_not_installed">Not installed · rule kept</string>
+    <string name="note_core">Core system app</string>
+    <string name="note_no_permission">No storage permission</string>
+
+    <!-- Snackbar (addendum F5). -->
+    <string name="msg_isolated">%1$s isolated</string>
+    <string name="msg_unisolated">%1$s sees all storage again</string>
+    <string name="msg_rule_removed">Rule for %1$s removed</string>
+    <string name="msg_saved_server">%1$s. Saved; applies when the server starts.</string>
+    <string name="msg_saved_engine">%1$s. Saved; exports resume when the engine starts.</string>
+    <string name="msg_undone">Change undone</string>
+    <string name="msg_conflict">Rules changed elsewhere. Nothing was overwritten.</string>
+    <string name="msg_failed">Couldn’t apply: %1$s</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_retry">Retry</string>
+
+    <!-- Banners (addendum F3). -->
+    <string name="banner_changed_title">Rules changed elsewhere</string>
+    <string name="banner_changed_sub">Nothing was overwritten.</string>
+    <string name="banner_server_stopped_title">Server stopped</string>
+    <string name="banner_server_stopped_sub">Rules apply when it starts.</string>
+    <string name="banner_engine_stopped_title">Engine stopped</string>
+    <string name="banner_engine_stopped_sub">Isolation applies. Exports are paused.</string>
+    <string name="banner_engine_refused_title">Engine refused to start</string>
+    <string name="banner_engine_refused_sub">Storage Isolation is still active.</string>
+    <string name="banner_engine_unsupported_title">Engine version not supported</string>
+    <string name="banner_engine_unsupported_sub">Update Isola.</string>
+    <string name="banner_engine_not_responding_title">Engine not responding</string>
+    <string name="banner_engine_not_responding_sub">Rules may not apply.</string>
+    <string name="banner_engine_pending_title">Engine turns off at reboot</string>
+    <string name="banner_engine_pending_sub">Isolation applies until then.</string>
+    <string name="action_reload">Reload</string>
+    <string name="action_start">Start</string>
+
+    <!-- S8 and S8b (addendum G8). -->
+    <string name="missing_title">Storage Isolation not found</string>
+    <string name="missing_line">Install it and open it once.</string>
+    <string name="invalid_line">Its rule file isn’t valid JSON: %1$s</string>
+    <string name="noroot_title">Root access needed</string>
+    <string name="noroot_line">Grant Isola root in your root manager.</string>
+    <string name="check_again">Check again</string>
+
+    <!-- S2 app page (the NA2 slice: header and isolation card; NA3.b builds the rest). -->
+    <string name="cd_back">Back</string>
+    <string name="page_isolated">Isolated</string>
+    <string name="page_not_isolated">Not isolated</string>
+    <string name="page_not_installed">This app isn\'t installed. Turn its switch off to remove the rule.</string>
 </resources>

@@ -22,10 +22,16 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral()
+        // libsu is published only on JitPack (owner approved 2026-11-29). Only its group may
+        // come from there, and nothing else may: gradle/verification-metadata.xml pins sha256.
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroup("com.github.topjohnwu.libsu") }
+        }
     }
 }
 
 rootProject.name = "isola"
 
-include(":app", ":core")
-// Planned (ADR-0001): ":root" (AIDL and the RootService) and ":baselineprofile".
+include(":app", ":core", ":root")
+// Planned (ADR-0001): ":baselineprofile" (NA5).

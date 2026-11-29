@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- libsu's RootService is not an Android service, so nothing is declared here.
+     No INTERNET permission: the app's check fails if anything adds it. -->
+<manifest />

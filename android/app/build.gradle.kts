@@ -26,6 +26,19 @@ val moduleVersionCode: Int =
     moduleProp["versionCode"]?.toIntOrNull()?.takeIf { it > 0 }
         ?: throw GradleException("module/module.prop: versionCode must be a positive integer")
 
+// Robolectric's Android SDK jar, resolved by Gradle (so gradle/verification-metadata.xml pins
+// its sha256) and handed to Robolectric in offline mode: the tests never download anything.
+val robolectricSdk: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val robolectricSdkPath = layout.buildDirectory.dir("robolectric-sdk")
+val robolectricSdkDir =
+    tasks.register<Sync>("robolectricSdk") {
+        from(robolectricSdk)
+        into(robolectricSdkPath)
+    }
+
 android {
     namespace = "io.github.nongfsq.isola"
     // Compose 1.13 (BOM 2026.11.01) needs compile SDK 37.1 or later.
@@ -43,6 +56,39 @@ android {
         targetSdk = 37
         versionCode = moduleVersionCode
         versionName = moduleVersionName
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    testOptions {
+        // JVM tests on the JUnit Platform: the plain ones on JUnit 6, as in :core (Android
+        // calls are never stubbed: a test that reaches one fails instead of passing on a
+        // default value), and the shared Compose UI tests on Robolectric (JUnit 4, vintage).
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.useJUnitPlatform()
+            // Robolectric reads its SDK jar from here and never downloads (robolectricSdk below).
+            it.dependsOn(robolectricSdkDir)
+            it.inputs
+                .files(
+                    robolectricSdk,
+                ).withPropertyName("robolectricSdk")
+                .withNormalizer(ClasspathNormalizer::class.java)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", robolectricSdkPath.get().asFile.absolutePath)
+            // TealSchemeTest checks the theme against the design's generated scheme.
+            val scheme = rootProject.layout.projectDirectory.file("../design/native/teal-scheme.json")
+            it.inputs
+                .file(scheme)
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+                .withPropertyName("tealScheme")
+            it.systemProperty("isola.tealScheme", scheme.asFile.absolutePath)
+        }
+    }
+
+    // The Compose UI tests run on the AVD and, through Robolectric, on the host in `check`.
+    sourceSets {
+        getByName("test").kotlin.directories.add("src/sharedTest/kotlin")
+        getByName("androidTest").kotlin.directories.add("src/sharedTest/kotlin")
     }
 
     buildTypes {
@@ -82,13 +128,43 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":root"))
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.compose.material3)
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.navigation.compose)
+    implementation(libs.core.splashscreen)
+    implementation(libs.coroutines.android)
     debugImplementation(libs.compose.ui.tooling)
+
+    // The JUnit 5+ flavour of kotlin.test; the JVM plugin picks it on its own, AGP does not.
+    testImplementation(kotlin("test-junit5"))
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+
+    // The shared Compose UI tests on the host (Robolectric, JUnit 4 on the vintage engine).
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.robolectric)
+    testRuntimeOnly(libs.junit.vintage.engine)
+    robolectricSdk(libs.robolectric.sdk)
+
+    // The same Compose UI tests, plus the root timing test, on a device (the AVD).
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
+
+// The device-only Compose tests must at least compile on every `check`.
+tasks.named("check") { dependsOn("assembleDebugAndroidTest") }
 
 /**
  * Fails when a merged manifest declares android.permission.INTERNET. Isola makes no

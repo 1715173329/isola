@@ -11,6 +11,7 @@ rule-file write path, or packaging.
 | [ADR-0002](ADR-0002-root-boundary.md) | The libsu RootService is the app's only root path, and `sirm.sh`, bundled in the APK, is the only writer of the rule file; `commit` takes the file on stdin and does the write only. Amendment 1: the app reads in process and gets a Kotlin writer, gated by a differential test against `sirm.sh commit` | accepted, amended 2026-11-29 |
 | [ADR-0003](ADR-0003-packaging.md) | One module zip carries the app as `isola.apk`; `install-app.sh` installs it from `customize.sh`, with `action.sh` as the fallback; one version source (`module/module.prop`); the owner holds the release key outside git | proposed 2026-11-29 |
 | [`sirm-contract.md`](sirm-contract.md) | The contract between the RootService and `sirm.sh`: every command (including `commit`), its keys, records and exit codes, both backends, and what is stable | in force from 2.1 |
+| [`root-service.md`](root-service.md) | How `android/root/` carries out ADR-0002 and Amendment 1: the AIDL calls, reads without `sirm.sh` (isolad's socket first, CLI fallback), engine 0.2.0's `pending`, the `RuleWriter` contract, where the bundled script goes | built in NA2 |
 
 ## Planned
 

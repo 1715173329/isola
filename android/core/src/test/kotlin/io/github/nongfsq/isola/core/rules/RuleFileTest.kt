@@ -23,6 +23,32 @@ class RuleFileTest {
         assertEquals(RuleFile.parse(sampleBytes), sample)
     }
 
+    /**
+     * The AVD seed (the engine's fictional p2 fixture), as in the NA2 sitting: compact JSON
+     * with one trailing newline. Untouched, every byte comes back, the newline included. An
+     * appended rule gives 2.1's `JSON.stringify` output plus that newline: the one intended
+     * difference from 2.1, whose WebUI drops it.
+     */
+    @Test
+    fun `the AVD seed keeps its trailing newline, untouched and edited`() {
+        val bytes = Fixtures.resource("na2/p2-seed.json")
+        val text = bytes.toString(Charsets.UTF_8)
+        assertTrue(text.endsWith("}\n") && !text.endsWith("\n\n"))
+        val seed = RuleFile.parse(bytes)
+        assertContentEquals(bytes, seed.toBytes())
+        val rule =
+            "{\"mount_dirs\":{\"flags\":0},\"package_name\":\"io.github.nongfsq.isola\"," +
+                "\"enabled\":true,\"user_id\":0}"
+        val last = "\"package_name\":\"com.example.social\",\"enabled\":false,\"user_id\":0}"
+        val stringified = text.removeSuffix("\n").replace("$last]", "$last,$rule]")
+        val edited = seed.withEnabled("io.github.nongfsq.isola", true).toBytes().toString(Charsets.UTF_8)
+        assertEquals(stringified + "\n", edited)
+        assertContentEquals(
+            bytes,
+            RuleFile.parse(edited.toByteArray()).withoutRule("io.github.nongfsq.isola").toBytes(),
+        )
+    }
+
     @Test
     fun `reads user-0 rules and templates`() {
         assertEquals(

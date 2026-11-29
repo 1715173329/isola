@@ -1,0 +1,16 @@
+$ /data/adb/modules/isola_engine/bin/isolad rules
+rc=0
+--- stdout
+isolad api=1 version=<ver>
+engine state=running reason=- detail=- pid=<pid> started=<t> reloaded=<t> generation=2 exported=0 pending=-
+rules state=ok file=/data/adb/storage-isolation/configuration.json mtime=<t> size=1609 total=4 enabled=3 active=2 observers=2 watching=1 ignored=enhanced_mode,simple_mounts,kill_media_storage_on_start,misc warnings=0 error=-
+packages app_ids=233 shared_users=18
+host root=magisk zygisk=magisk denylist=off
+rule pkg=dev.isola.probe user=0 enabled=1 state=active reason=- uid=10224 owner=dev.isola.probe private=Android/data/dev.isola.probe/sdcard real=DCIM,Pictures,Books/Novels flags=3 templates=BUILT_IN_PHOTOS custom=Books/Novels target=-
+rule pkg=shared-dev.isola.shared user=0 enabled=1 state=active reason=- uid=10225 owner=dev.isola.shared.a private=Android/data/dev.isola.shared.a/cache/sdcard real=Music flags=1 templates=BUILT_IN_MUSIC custom=- target=Android/data/%25s/cache/sdcard
+rule pkg=com.example.chat user=0 enabled=1 state=not-installed reason=- uid=- owner=- private=- real=- flags=1 templates=BUILT_IN_PHOTOS custom=- target=-
+rule pkg=com.example.social user=0 enabled=0 state=disabled reason=- uid=- owner=- private=- real=- flags=0 templates=- custom=- target=-
+observer id=7d4c2b1a-0e9f-4a8b-b6c5-d4e3f2a1b0c9 pkg=dev.isola.probe user=0 enabled=1 state=watching reason=- source=Download/Probe target=Download/ProbeExport private=Android/data/dev.isola.probe/sdcard child=1 temp=0 scan=1 downloads=0 mask=-
+observer id=5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d pkg=com.example.chat user=0 enabled=1 state=inactive reason=not-installed source=Download/Chat target=Download/Chat private=- child=0 temp=0 scan=1 downloads=0 mask=-
+end
+--- stderr

@@ -1,0 +1,5 @@
+$ /data/adb/modules/isola_engine/bin/isolad status
+rc=3
+--- stdout
+--- stderr
+error code=not-running message=isolad%20is%20not%20running%20%28No%20such%20file%20or%20directory%29
