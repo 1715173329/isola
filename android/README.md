@@ -104,11 +104,15 @@ Each NA3 session owns one feature package; the shared base below is used, not co
 | `ui/IsolaApp.kt` | S8 / S8b, and the one snackbar host with the event texts | shared |
 | `data/` | `RulesController` (every rule edit goes through `edit(RuleEdit)`), `RulesState` (phase, file, backend, engine, pill), `Edits`, `PackageSource`, `SnapshotStore`, `AppContainer` | shared; add edits to `Edits` |
 | `feature/list/` | S1 | NA3.a (search filters and sort, icons, label cache, new-app flags) |
-| `feature/app/` | The slice's S2: header and isolation card only | NA3.b replaces it |
+| `feature/app/` | S2: header, permission label, warnings, isolation card (status line, shared-UID members), the Access group and the system-providers sheet; `PageStatus` and the page banners S2 and S3 share | NA3.b |
+| `feature/folders/` | S3 and S4: quick picks, the folder tree from `listDirs`, crumbs, custom folders by path (add, rename, remove), the N6 conflicts banner, the preview | NA3.b |
 | `feature/server/` and others | — | NA3.c (S5–S7, backups, diagnostics, licences) |
 
 Conventions the slice follows, and NA3 keeps:
 
+- A screen's own notice that isn't a rule change (a locked folder's reason) goes through
+  `LocalIsolaSnackbar`, which `IsolaApp` provides; rule changes keep using the
+  `RulesController` events.
 - Rule edits are `RuleEdit(names, message, transform)`, applied through
   `RulesController.edit`. Never write the file any other way. `names` are the rule names
   the edit touches; B11 uses them.

@@ -20,7 +20,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.nongfsq.isola.data.AppContainer
+import io.github.nongfsq.isola.feature.app.AppPageNav
 import io.github.nongfsq.isola.feature.app.AppPageScreen
+import io.github.nongfsq.isola.feature.folders.FoldersScreen
 import io.github.nongfsq.isola.feature.list.ListScreen
 import io.github.nongfsq.isola.ui.theme.IsolaMotion
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
@@ -49,7 +51,24 @@ fun IsolaNavHost(
             ListScreen(container, onOpenApp = { nav.navigate(Routes.app(it)) })
         }
         composable(Routes.APP, arguments = listOf(navArgument(Routes.ARG_PKG) { type = NavType.StringType })) { entry ->
-            AppPageScreen(container, pkg = entry.pkgArg(), onBack = { nav.popBackStack() })
+            val pkg = entry.pkgArg()
+            AppPageScreen(
+                container,
+                pkg = pkg,
+                nav =
+                    AppPageNav(
+                        onBack = { nav.popBackStack() },
+                        onOpenFolders = { nav.navigate(Routes.folders(pkg)) },
+                        // S5 is NA3.c's; the control centre wires it here when the two merge.
+                        onOpenExports = null,
+                    ),
+            )
+        }
+        composable(
+            Routes.FOLDERS,
+            arguments = listOf(navArgument(Routes.ARG_PKG) { type = NavType.StringType }),
+        ) { entry ->
+            FoldersScreen(container, pkg = entry.pkgArg(), onBack = { nav.popBackStack() })
         }
     }
 }

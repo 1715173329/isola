@@ -89,4 +89,129 @@
     <string name="page_isolated">Isolated</string>
     <string name="page_not_isolated">Not isolated</string>
     <string name="page_not_installed">This app isn\'t installed. Turn its switch off to remove the rule.</string>
+
+    <!-- NA3.b: S2 app page, S3 shared folders, S4 preview. 2.1 WebUI copy unless marked
+         "new" (new lines go to the owner for review, addendum Q6 style). -->
+    <string name="perm_all">All files</string>
+    <string name="perm_rw">Read &amp; write</string>
+    <string name="perm_read">Read</string>
+    <string name="perm_media">Photos &amp; media</string>
+    <string name="perm_none">No storage access</string>
+    <string name="perm_label">%1$s · API %2$d</string>
+    <string name="warn_no_permission">Has no storage permission.</string>
+    <string name="warn_core">Core system app</string>
+    <string name="page_covers">Covers %1$s</string>
+    <string name="page_covers_join">" and "</string>
+    <string name="live_checking">Checking…</string>
+    <string name="live_failed">Couldn’t check</string>
+    <string name="live_next_start">Applies on next start</string>
+    <plurals name="live_active">
+        <item quantity="one">Active in %1$d process</item>
+        <item quantity="other">Active in %1$d processes</item>
+    </plurals>
+    <string name="live_unisolated">Running unisolated · restart the app</string>
+    <string name="group_access">Access</string>
+    <string name="access_folders">Shared folders</string>
+    <string name="access_exports">Exports</string>
+    <string name="access_providers">System providers</string>
+    <string name="access_none">None</string>
+    <string name="sees_join">", "</string>
+    <string name="exports_one">1 · %1$s</string>
+    <plurals name="exports_many">
+        <item quantity="one">%1$d rule</item>
+        <item quantity="other">%1$d rules</item>
+    </plurals>
+    <string name="prov_default">Default</string>
+    <string name="prov_shared">Shared</string>
+    <string name="prov_isolated">Isolated</string>
+    <string name="prov_default_sub_server">Follow Storage Isolation</string>
+    <string name="prov_shared_sub">Media Storage and Downloads see the real files</string>
+    <string name="prov_isolated_sub_server">They see this app’s private storage</string>
+    <!-- Engine wording, engine ADR-0008 D2. "Follow Isola Engine" is new. -->
+    <string name="prov_default_sub_engine">Follow Isola Engine</string>
+    <string name="prov_isolated_sub_engine">They see only this app’s files and allowed folders</string>
+    <!-- New: the engine before its P7 has no system-providers filter. -->
+    <string name="prov_not_available">Not available with Isola Engine yet</string>
+    <string name="msg_providers">System providers: %1$s</string>
+
+    <string name="folders_title">Shared folders</string>
+    <string name="tab_choose">Choose</string>
+    <string name="tab_preview">Preview</string>
+    <string name="quick_picks">Quick picks</string>
+    <string name="real_storage">Real storage</string>
+    <string name="tpl_photos">Photos</string>
+    <string name="tpl_music">Music</string>
+    <string name="tpl_downloads">Downloads</string>
+    <string name="folder_visible">Visible</string>
+    <string name="folder_hidden">Hidden</string>
+    <string name="folder_via">Visible via %1$s</string>
+    <string name="folder_with">Visible with %1$s</string>
+    <string name="folder_inside_one">%1$s inside is visible</string>
+    <plurals name="folder_inside_many">
+        <item quantity="one">%1$d folder inside is visible</item>
+        <item quantity="other">%1$d folders inside are visible</item>
+    </plurals>
+    <string name="folder_private">Always private</string>
+    <string name="folder_state_cd">%1$s: %2$s</string>
+    <string name="cd_open_folder">Open %1$s</string>
+    <string name="cd_folder_path">Folder path</string>
+    <string name="folders_empty">No folders here.</string>
+    <string name="folders_failed">Couldn’t read this folder.</string>
+    <string name="tip_locked">Android stays private. It holds every app’s own data.</string>
+    <string name="tip_via">%1$s comes with %2$s. Turn off %2$s above to hide it.</string>
+    <string name="tip_inherit">%1$s is visible because %2$s is. Hide %2$s first.</string>
+    <string name="msg_folder_hidden">%1$s hidden</string>
+    <string name="msg_folder_visible">%1$s visible</string>
+    <string name="msg_folder_replaces">%1$s visible. It replaces %2$s.</string>
+    <string name="msg_tpl_absorbs_one">%1$s visible. %2$s is now part of it.</string>
+    <string name="msg_tpl_absorbs_many">%1$s visible. %2$s are now part of it.</string>
+    <string name="list_join">", "</string>
+
+    <!-- New: listed folders by path (add, rename, remove). -->
+    <string name="group_custom">Custom folders</string>
+    <string name="action_add_folder">Add folder</string>
+    <string name="cd_remove_folder">Remove %1$s</string>
+    <string name="cd_rename_folder">Rename %1$s</string>
+    <string name="msg_folder_added">%1$s visible</string>
+    <string name="msg_folder_removed">%1$s removed</string>
+    <string name="msg_folder_renamed">%1$s renamed to %2$s</string>
+    <string name="sheet_add_title">Add folder</string>
+    <string name="sheet_rename_title">Rename folder</string>
+    <string name="field_folder">Folder in real storage</string>
+    <string name="field_folder_hint">Pictures/WeiXin</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+
+    <!-- New: N6 inline conflict checks. -->
+    <string name="path_duplicate">Already listed.</string>
+    <string name="path_nested">Inside %1$s, which is already visible.</string>
+    <string name="path_covered">Already visible via %1$s.</string>
+    <string name="path_private">Android stays private.</string>
+    <string name="path_invalid">Not a folder path.</string>
+    <string name="path_replaces">Replaces %1$s.</string>
+    <string name="path_stops_export">The export from %1$s will copy nothing.</string>
+    <plurals name="conflict_title">
+        <item quantity="one">A folder rule overlaps</item>
+        <item quantity="other">%1$d folder rules overlap</item>
+    </plurals>
+    <string name="conflict_duplicate">%1$s is listed twice.</string>
+    <string name="conflict_nested">%1$s is inside %2$s.</string>
+    <string name="conflict_covered">%1$s comes with %2$s.</string>
+    <string name="conflict_private">%1$s stays private.</string>
+    <string name="conflict_invalid">“%1$s” isn’t a folder path.</string>
+    <string name="conflict_export">The export from %1$s copies nothing: the app sees %2$s.</string>
+    <string name="conflict_export_twice">%1$s is exported twice.</string>
+    <string name="action_fix">Fix</string>
+    <string name="msg_tidied">Folder rules tidied</string>
+
+    <string name="preview_sees">%1$s sees</string>
+    <string name="tag_real">Real</string>
+    <string name="tag_private">Private</string>
+    <string name="tag_mixed">Mixed</string>
+    <string name="preview_real_inside">Real: %1$s</string>
+    <string name="preview_nothing">Nothing yet.</string>
+    <plurals name="preview_hidden">
+        <item quantity="one">Hidden · %1$d real folder</item>
+        <item quantity="other">Hidden · %1$d real folders</item>
+    </plurals>
 </resources>

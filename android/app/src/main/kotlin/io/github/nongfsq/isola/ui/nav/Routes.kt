@@ -19,4 +19,6 @@ object Routes {
     const val LICENCES: String = "licences"
 
     fun app(pkg: String): String = "app/${Uri.encode(pkg)}"
+
+    fun folders(pkg: String): String = "app/${Uri.encode(pkg)}/folders"
 }

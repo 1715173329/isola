@@ -169,6 +169,12 @@ once 3.0 ships).
     flight, batching, rollback, Undo, the B11 replay) across classes.
   - `@Suppress("TooManyFunctions")` on `JsonText.Parser`: a recursive-descent parser has one
     function per grammar rule.
+  - `@Suppress("TooManyFunctions")` on `RootConnection` (NA3.b): one suspend function per AIDL
+    call; the interface grows by one per call.
+  - `@Suppress("TooManyFunctions")` on `FoldersViewModel` (NA3.b): one function per S3/S4
+    action, each a few lines over `:core`.
+  - `@Suppress("DEPRECATION")` on `AppOpsManager.unsafeCheckOpRawNoThrow` (NA3.b): the
+    AttributionSource form that replaces it at API 37 doesn't exist at minSdk 30.
   - Android lint `GradleDependency`, `NewerVersionAvailable`, `AndroidGradlePluginVersion`
     disabled: they look up newer versions over the network; versions are pinned and change
     in their own commits.

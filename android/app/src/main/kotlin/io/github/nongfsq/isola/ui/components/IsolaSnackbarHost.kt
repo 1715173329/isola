@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,6 +63,13 @@ class IsolaSnackbarState {
         if (current?.id == id) current = null
     }
 }
+
+/**
+ * The app's one snackbar state, for a screen's own notices that aren't rule changes (a
+ * locked folder's reason, NA3.b). [io.github.nongfsq.isola.ui.IsolaApp] provides it; null
+ * outside it, as in a screen test, where the notice is simply not shown.
+ */
+val LocalIsolaSnackbar = staticCompositionLocalOf<IsolaSnackbarState?> { null }
 
 /** How long a snackbar stays before accessibility asks for more (addendum B6, F5). */
 const val SNACKBAR_MILLIS: Long = 5_000
