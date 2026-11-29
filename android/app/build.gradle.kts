@@ -7,6 +7,19 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Robolectric's Android SDK jar, resolved by Gradle (so gradle/verification-metadata.xml pins
+// its sha256) and handed to Robolectric in offline mode: the tests never download anything.
+val robolectricSdk: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val robolectricSdkPath = layout.buildDirectory.dir("robolectric-sdk")
+val robolectricSdkDir =
+    tasks.register<Sync>("robolectricSdk") {
+        from(robolectricSdk)
+        into(robolectricSdkPath)
+    }
+
 android {
     namespace = "io.github.nongfsq.isola"
     // Compose 1.13 (BOM 2026.11.01) needs compile SDK 37.1 or later.
@@ -29,10 +42,21 @@ android {
     }
 
     testOptions {
-        // Plain JVM tests on JUnit 6, as in :core. Android calls are never stubbed here:
-        // a test that reaches one fails instead of passing on a default value.
+        // JVM tests on the JUnit Platform: the plain ones on JUnit 6, as in :core (Android
+        // calls are never stubbed: a test that reaches one fails instead of passing on a
+        // default value), and the shared Compose UI tests on Robolectric (JUnit 4, vintage).
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.useJUnitPlatform()
+            // Robolectric reads its SDK jar from here and never downloads (robolectricSdk below).
+            it.dependsOn(robolectricSdkDir)
+            it.inputs
+                .files(
+                    robolectricSdk,
+                ).withPropertyName("robolectricSdk")
+                .withNormalizer(ClasspathNormalizer::class.java)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", robolectricSdkPath.get().asFile.absolutePath)
             // TealSchemeTest checks the theme against the design's generated scheme.
             val scheme = rootProject.layout.projectDirectory.file("../design/native/teal-scheme.json")
             it.inputs
@@ -41,6 +65,12 @@ android {
                 .withPropertyName("tealScheme")
             it.systemProperty("isola.tealScheme", scheme.asFile.absolutePath)
         }
+    }
+
+    // The Compose UI tests run on the AVD and, through Robolectric, on the host in `check`.
+    sourceSets {
+        getByName("test").kotlin.directories.add("src/sharedTest/kotlin")
+        getByName("androidTest").kotlin.directories.add("src/sharedTest/kotlin")
     }
 
     buildTypes {
@@ -99,7 +129,15 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 
-    // Compose UI tests run on a device (the AVD); `check` compiles them so they stay green.
+    // The shared Compose UI tests on the host (Robolectric, JUnit 4 on the vintage engine).
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.robolectric)
+    testRuntimeOnly(libs.junit.vintage.engine)
+    robolectricSdk(libs.robolectric.sdk)
+
+    // The same Compose UI tests, plus the root timing test, on a device (the AVD).
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.runner)

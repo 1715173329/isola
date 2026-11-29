@@ -17,13 +17,18 @@ The Gradle project for the native app that replaces the WebUI
 Needs JDK 17 and the Android SDK with platform `android-37.2` (`ANDROID_HOME`, or
 `sdk.dir` in `local.properties`).
 
-- `./gradlew check`: ktlint, detekt, Android lint, the JVM tests of all three modules,
-  the no-INTERNET check on every variant's merged manifest, and a compile of the Compose
-  UI tests. `../scripts/check.sh` runs it.
+- `./gradlew check`: ktlint, detekt, Android lint, the JVM tests of all three modules
+  (the Compose UI tests among them, on Robolectric), the no-INTERNET check on every
+  variant's merged manifest, and a build of the device test APK. `../scripts/check.sh`
+  runs it.
 - `./gradlew ktlintFormat`: rewrite Kotlin files to the ktlint style.
 - `./gradlew :core:test :root:testDebugUnitTest :app:testDebugUnitTest`: the JVM tests alone.
-- `./gradlew :app:connectedDebugAndroidTest`: the Compose UI tests. They need a device;
-  on the shared AVD that is a locked sitting with the control centre's OK (AGENTS.md).
+- The Compose UI tests live in `app/src/sharedTest/`: `check` runs them on the host with
+  Robolectric (API 35, offline; its SDK jar is a pinned Gradle dependency), and the device
+  test APK carries them too, with `RootTimingTest`. On the shared AVD a device run is a
+  locked sitting with the control centre's OK (AGENTS.md); use
+  `docs/evidence/na2/na2-roundtrip.sh`, not `connectedAndroidTest`, which can pick up
+  other devices.
 
 Every version is pinned in `gradle/libs.versions.toml`. Dependencies come from Google
 Maven and Maven Central, plus libsu from JitPack, which `settings.gradle.kts` limits to

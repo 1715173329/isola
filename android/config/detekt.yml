@@ -15,6 +15,9 @@ style:
     # So is a named property: the design-token tables (colour roles from teal-scheme.json,
     # easing curves, tile colours) are numbers by nature, named once where they are defined.
     ignorePropertyDeclaration: true
+    # detekt's default test excludes, plus sharedTest (the Compose UI tests the host and the
+    # AVD both run): test values are not constants.
+    excludes: ['**/test/**', '**/androidTest/**', '**/sharedTest/**', '**/commonTest/**', '**/jvmTest/**']
   UnusedPrivateMember:
     # Compose previews are used by the IDE, not by code.
     ignoreAnnotated: ['Preview']
