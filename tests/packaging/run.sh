@@ -223,6 +223,19 @@ t_install_other_failure() {
   ok "install: other failures point to the Action button"
 }
 
+t_install_stack_trace() {
+  pm_reset
+  # The shape pm printed on the AVD for a file that is not an APK.
+  printf '%s\n' 'Exception occurred while executing '"'"'install'"'"':' \
+    'Failure [INSTALL_PARSE_FAILED_NOT_APK: Failed to parse fictional.apk]' \
+    '	at com.android.server.pm.Example.run(Example.java:1)' '	... 12 more' > "$T/pm.answer"
+  app install "$T/app.apk"
+  check "trace: exit 1" rc_is 1
+  check "trace: the Failure line" has "App install failed: Failure [INSTALL_PARSE_FAILED_NOT_APK"
+  check "trace: not the last line" lacks "12 more"
+  ok "install: a stack trace still reports pm's Failure line"
+}
+
 t_install_no_apk() {
   pm_reset
   app install "$T/none.apk"
@@ -358,6 +371,7 @@ t_install_fresh
 t_install_incompatible
 t_install_downgrade
 t_install_other_failure
+t_install_stack_trace
 t_install_no_apk
 t_install_no_pm
 t_install_tmp_unwritable

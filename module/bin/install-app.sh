@@ -48,7 +48,10 @@ do_install() {
       return 0
       ;;
   esac
-  echo "App install failed: $(printf '%s\n' "$res" | sed -n '$p')"
+  # pm may print a Java stack trace; its "Failure [...]" line says why.
+  why=$(printf '%s\n' "$res" | grep -m 1 'Failure \[')
+  [ -n "$why" ] || why=$(printf '%s\n' "$res" | sed -n '$p')
+  echo "App install failed: $why"
   case "$res" in
     *INSTALL_FAILED_UPDATE_INCOMPATIBLE*)
       echo "An Isola app signed with another key is installed."

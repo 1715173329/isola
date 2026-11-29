@@ -55,6 +55,8 @@ ok   action.sh is the install fallback, then prints the status
 69 passed, 0 failed
 ```
 
+After the AVD fix below, the step has 18 cases and 72 checks.
+
 The tests fail when the code breaks. Each of these mutations made two checks fail,
 and the code was restored afterwards:
 
@@ -76,10 +78,96 @@ the debug certificate (`CN=Android Debug`). The zip is 32 MB, almost all of it t
 unminified debug APK (33 515 016 bytes, stored).
 
 ## AVD results
-Pending. The sitting script is
-[`na4b-packaging-2026-11-29.sh`](na4b-packaging-2026-11-29.sh). It runs on
-`emulator-5556` under the shared emulator lock, once the owner approves the install
-and the `/data/adb` writes.
+One sitting on `emulator-5556`: AVD `isola_pixel8_api36_b`, Android 16, Magisk 31.1,
+with `isola_engine` v0.2.0 and Isola v2.1.0 / 210 active. The owner approved it in
+the coordinator, and the control centre gave the go. It ran in one bash process
+under `emu_lock emulator-5556 600`, with no reboot. The script is
+[`na4b-packaging-2026-11-29.sh`](na4b-packaging-2026-11-29.sh), run on
+`dist/Isola-v2.1.0-rc1.zip` from this branch. Output (the scratch path shortened):
+
+```
+== 0 baseline
+boot_completed: 1; sdk: 36
+root: 31100; shell: 
+active module: v2.1.0 (action.sh bin module.prop service.sh webroot)
+rule file: absent
+isola_engine: 17 lines of listing and hashes
+data dir before: /data/adb/storage_isolation_rule_manager
+== 1 module install (customize.sh installs the app)
+dist/Isola-v2.1.0-rc1.zip: 1 file pushed, 0 skipped. 548.7 MB/s (33553935 bytes in 0.058s)
+- Device is system-as-root
+************
+ Isola 
+ by Nongfsq 
+************
+*******************
+ Powered by Magisk 
+*******************
+- Extracting module files
+- Isola: rules for Storage Isolation
+! /data/adb/storage-isolation/configuration.json not found.
+! Install Storage Isolation and start its server once,
+! otherwise the WebUI has nothing to edit.
+- Installing the Isola app
+  Isola app installed (version 201).
+- Open the module's WebUI from the KernelSU manager.
+- Done
+exit=0
+app installed by customize.sh, versionCode 201: PASS
+no copy left in /data/local/tmp: PASS
+isola.apk kept in the module: PASS
+== 2 the app starts
+Status: ok
+LaunchState: COLD
+TotalTime: 560
+process running: PASS
+== 3 Action fallback after the app is gone
+Success
+Isola app installed (version 201).
+
+CONFIG_EXISTS=0
+app back after action.sh, versionCode 201: PASS
+-- action.sh again (already current):
+Isola app is installed (version 201).
+== 4 install-app.sh failure under mksh (not an APK)
+App install failed: 	... 12 more
+Press the module's Action button to try again.
+exit=1
+app untouched, versionCode 201: PASS
+== 5 uninstall the app, unstage the module, restore modules/storage_isolation_rule_manager
+Success
+-- comparisons after cleanup
+app gone: PASS
+nothing staged: PASS
+modules/storage_isolation_rule_manager as found (names, modes, owners, labels, sha256): PASS
+data dir as found: PASS
+modules/isola_engine as found: PASS
+rule file sha256 as found: PASS
+temp dir gone: PASS
+active module: v2.1.0 (action.sh bin module.prop service.sh webroot)
+boot_completed: 1
+WAITING: lock held until <scratch>/na4b.release exists (15 min at most)
+RELEASED
+script exit=0
+```
+
+Findings:
+- In boot mode (`BOOTMODE=true`) the Magisk install ran `customize.sh`, and
+  `pm install -r` from the `/data/local/tmp` copy worked as root under Magisk's su.
+- The Action fallback (`ensure`) works on its own: it reinstalled the app after
+  `pm uninstall`, and left the current one alone.
+- `pm` answers a file that isn't an APK with a Java stack trace, so the last line
+  (`... 12 more`) didn't say why the install failed. Fixed after the sitting:
+  `install-app.sh` now prints pm's `Failure [...]` line. A host test
+  (`t_install_stack_trace`, 72 checks now) covers it. That was a message-only change,
+  so no second sitting was run.
+- The restore put the module and data folders back exactly, and the comparisons
+  after cleanup all match the baseline: the active module's files, modes, owners,
+  labels and sha256; the data dir; `isola_engine`; and the rule file (absent before
+  and after).
+- `readlink /system/bin/sh` printed nothing under Magisk's su (the `shell:` field), so
+  the run doesn't show which shell ran `install-app.sh` in step 4. `customize.sh` ran
+  under Magisk's busybox, as every module installer does.
 
 ## Not covered
 - KernelSU Next and the Pixel: the AVD runs Magisk. That check comes at NA6, with the
