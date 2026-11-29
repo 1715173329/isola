@@ -52,15 +52,19 @@ fi
 
 # Packaging (ADR-0003): with the toolchain, the zip carries the debug APK, and build.sh
 # checks its version, permissions and bundled sirm.sh. Without it, module/ alone.
+# The check builds into a temp folder, never dist/: dist/ holds deliberate builds, and a
+# release zip there must not be overwritten by a later check run.
+check_dist=$(mktemp -d "${TMPDIR:-/tmp}/isola-check-dist.XXXXXX")
 if [ "$android" -eq 1 ]; then
   step "build (module zip with the APK)"
-  ./build.sh >/dev/null || bad build.sh
-  zip_file=dist/Isola-$(sed -n 's/^version=//p' module/module.prop).zip
+  DIST_DIR=$check_dist ./build.sh >/dev/null || bad build.sh
+  zip_file=$check_dist/Isola-$(sed -n 's/^version=//p' module/module.prop).zip
   unzip -l "$zip_file" isola.apk >/dev/null 2>&1 || bad "isola.apk missing from $zip_file"
 else
   step "build (module zip without the APK; no Android toolchain)"
-  ./build.sh --no-apk >/dev/null || bad build.sh
+  DIST_DIR=$check_dist ./build.sh --no-apk >/dev/null || bad build.sh
 fi
+rm -rf "$check_dist"
 
 if [ "$fail" -eq 0 ]; then echo "OK"; else echo "FAILED"; fi
 exit "$fail"
