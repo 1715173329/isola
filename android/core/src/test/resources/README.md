@@ -9,6 +9,8 @@ All data is fictional or uses public system package names.
   (`isola-engine` `test/golden/isolad/`, commit a0e5136, 2026-11-29). Format: a `$`
   command line, `rc=<exit>`, then `--- stdout` and `--- stderr` sections. `<pid>`,
   `<t>` and `<dev>` are the golden files' placeholders for run-dependent values.
+  `engine/v0.2.0/` holds the engine 0.2.0 replies (commit 17aebc3), whose `version` is the
+  `<ver>` placeholder; `Fixtures.goldenOutput` fills `<ver>`, `<pid>` and `<t>`.
 - `na2/`: small fictional rule files for the NA2 additions (`allRules`, `exportCount`,
   `withoutRule`, the S1 rows, and the rule file behind the engine golden `15-rules`).
   `edits*.json` have no trailing newline on purpose: their bytes are compared exactly.
