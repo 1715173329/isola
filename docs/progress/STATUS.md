@@ -1,5 +1,8 @@
 # Progress
 
+## 2026-11-29 — R6 done: Isola's WebUI on the engine, on the Pixel
+- Isola v2.1.0-rc1 (version bump uncommitted on `release/2.1.0-rc1`) runs on the Pixel with Isola Engine: `sirm.sh status` reports `BACKEND=engine`, and the Engine sheet shows "18/18 loaded". Evidence: `docs/evidence/R6-engine-webui-2026-11-29.md`. Not checked: Reload rules, rule edits on the engine path. Next: the soak ends, then the owner confirms P6, then 2.1.
+
 ## 2026-11-29 — engine P6 on the Pixel: steps 0.4–5.5 done, soak running (roadmap R5)
 - The Pixel runs Isola Engine v0.1.0 in place of Storage Isolation (its module is disabled, not removed): 18/18 rules active and isolated, ADR-0007 checks 1–6 pass. The 2–3 day soak is with the owner. Evidence: engine `docs/evidence/P6-2026-11-29.md`. Next: R6 (Isola's WebUI with the engine on the Pixel), then 2.1 after the soak.
 
