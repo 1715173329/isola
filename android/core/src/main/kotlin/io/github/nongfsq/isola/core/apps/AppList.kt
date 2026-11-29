@@ -29,7 +29,12 @@ public sealed interface RowNote {
     public data object None : RowNote
 }
 
-/** One S1 row. [key] is the package, or the rule name for a rule without an app. */
+/**
+ * One S1 row. [key] is the package (for a shared-UID group, its first member's package),
+ * or the rule name for a rule without an app. [apps] are the installed apps the row
+ * stands for: one app, every member of a shared-UID group (A3, one row per rule as in
+ * the design canvas), or none for a rule without an app.
+ */
 public data class AppRow(
     val key: String,
     val ruleName: String,
@@ -38,6 +43,7 @@ public data class AppRow(
     val note: RowNote,
     val installed: Boolean,
     val system: Boolean,
+    val apps: List<InstalledApp> = emptyList(),
 )
 
 /**
@@ -72,8 +78,10 @@ public object AppList {
         )
 
     /**
-     * Every row: installed apps (system apps only when [showSystem], or when their rule
-     * is on), then rules whose app isn't installed. Unsorted.
+     * Every row: one per installed app, or one per shared-UID group (its members joined
+     * with " + " by label), then rules whose app isn't installed. A group is a system row
+     * only when every member is a system app; system rows show only when [showSystem], or
+     * when their rule is on. Unsorted.
      */
     public fun rows(
         apps: List<InstalledApp>,
@@ -86,14 +94,26 @@ public object AppList {
             file?.templates.orEmpty().associate {
                 it.id to (builtInTitles[it.id] ?: it.title.ifEmpty { it.id })
             }
-        for (app in apps) {
-            val name = app.ruleName
+        val collator = labelCollator()
+        for ((name, group) in apps.groupBy { it.ruleName }) {
+            val members =
+                if (group.size == 1) {
+                    group
+                } else {
+                    group.sortedWith { a, b ->
+                        collator.compare(a.label, b.label).takeIf { it != 0 }
+                            ?: a.pkg.compareTo(b.pkg)
+                    }
+                }
             val rule = file?.rule(name)
             if (rule != null) used += name
             val on = rule?.enabled == true
-            if (app.system && !showSystem && !on) continue
-            val note = noteFor(app, rule, file, titles)
-            out += AppRow(app.pkg, name, app.label, on, note, installed = true, system = app.system)
+            val system = members.all { it.system }
+            if (system && !showSystem && !on) continue
+            val note = noteFor(members, rule, file, titles)
+            val key = members.minOf { it.pkg }
+            val label = members.joinToString(" + ") { it.label }
+            out += AppRow(key, name, label, on, note, installed = true, system = system, apps = members)
         }
         for (rule in file?.rules.orEmpty()) {
             if (!used.add(rule.name)) continue
@@ -124,7 +144,7 @@ public object AppList {
     }
 
     private fun noteFor(
-        app: InstalledApp,
+        members: List<InstalledApp>,
         rule: Rule?,
         file: RuleFile?,
         titles: Map<String, String>,
@@ -138,11 +158,11 @@ public object AppList {
                 )
             }
 
-            app.critical -> {
+            members.any { it.critical } -> {
                 RowNote.CoreSystemApp
             }
 
-            !app.system && app.storageKind == StorageKind.NONE -> {
+            members.all { !it.system && it.storageKind == StorageKind.NONE } -> {
                 RowNote.NoStoragePermission
             }
 
@@ -157,13 +177,16 @@ public object AppList {
 
     /** Sorts as 2.1 does: installed first, then by label (case and accents ignored), then by key. */
     public fun sorted(rows: List<AppRow>): List<AppRow> {
-        val collator = Collator.getInstance(Locale.ROOT).apply { strength = Collator.PRIMARY }
+        val collator = labelCollator()
         return rows.sortedWith(
             compareBy<AppRow> { !it.installed }
                 .thenComparator { a, b -> collator.compare(a.label, b.label) }
                 .thenBy { it.key },
         )
     }
+
+    /** Compares labels as 2.1 does: case and accents ignored. Not thread-safe: one per call. */
+    public fun labelCollator(): Collator = Collator.getInstance(Locale.ROOT).apply { strength = Collator.PRIMARY }
 
     /**
      * The model for one frame. [base] is the last [settle]; [query] filters by label or
@@ -180,12 +203,23 @@ public object AppList {
         if (q.isNotEmpty()) {
             val hits =
                 all.filter {
-                    it.label.lowercase(Locale.ROOT).contains(q) ||
-                        it.key.lowercase(Locale.ROOT).contains(q)
+                    matches(it, q)
                 }
             return AppListModel(emptyList(), emptyList(), count, hits)
         }
         val (isolated, rest) = all.partition { it.key in base }
         return AppListModel(isolated, rest, count, search = null)
     }
+
+    /**
+     * Whether [row] matches a search: [query], already trimmed and lowercased, is in its
+     * label, its key, or any member's package.
+     */
+    public fun matches(
+        row: AppRow,
+        query: String,
+    ): Boolean =
+        row.label.lowercase(Locale.ROOT).contains(query) ||
+            row.key.lowercase(Locale.ROOT).contains(query) ||
+            row.apps.any { it.pkg.lowercase(Locale.ROOT).contains(query) }
 }

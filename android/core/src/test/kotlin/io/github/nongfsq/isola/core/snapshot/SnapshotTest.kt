@@ -3,6 +3,8 @@ package io.github.nongfsq.isola.core.snapshot
 import io.github.nongfsq.isola.core.apps.InstalledApp
 import io.github.nongfsq.isola.core.apps.StorageGrant
 import io.github.nongfsq.isola.core.sirm.BackendKind
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -26,6 +28,7 @@ class SnapshotTest {
                 2,
             ),
             InstalledApp("com.example.suite.a", "Suite A", 10_124, "com.example.suite", true, 30, emptySet(), 3, 4),
+            InstalledApp("com.example.off", "Off", 10_125, null, false, 33, emptySet(), 5, 6, enabled = false),
         )
     private val snapshot = Snapshot(1_764_400_000_000, rules, "ab".repeat(32), BackendKind.ENGINE, apps)
 
@@ -48,6 +51,34 @@ class SnapshotTest {
         assertNull(Snapshot.decode("{\"not\":\"a snapshot\"}".toByteArray()))
         val otherVersion = bytes.copyOf().also { it[7] = 9 }
         assertNull(Snapshot.decode(otherVersion))
+    }
+
+    @Test
+    fun `a version-1 file still decodes, with every app enabled`() {
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use { out ->
+            out.writeInt(0x49534E50)
+            out.writeInt(1)
+            out.writeLong(7)
+            out.writeUTF("none")
+            out.writeInt(0)
+            out.writeUTF("")
+            out.writeInt(1)
+            out.writeUTF("com.example.notes")
+            out.writeUTF("Notes")
+            out.writeInt(10_101)
+            out.writeUTF("")
+            out.writeBoolean(false)
+            out.writeInt(34)
+            out.writeInt(0)
+            out.writeLong(1)
+            out.writeLong(2)
+        }
+        val back = assertNotNull(Snapshot.decode(bytes.toByteArray()))
+        assertEquals(
+            listOf(InstalledApp("com.example.notes", "Notes", 10_101, null, false, 34, emptySet(), 1, 2)),
+            back.apps,
+        )
     }
 
     @Test
