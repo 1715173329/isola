@@ -30,6 +30,18 @@ public data class Rule(
 )
 
 /**
+ * One `packages[]` entry of any user, as a backend reports it: `<user>:<name>`.
+ * [user] is the `user_id` literal; entries without a number or a name are left out.
+ */
+public data class RuleKey(
+    val user: String,
+    val name: String,
+    val enabled: Boolean,
+) {
+    val key: String get() = "$user:$name"
+}
+
+/**
  * Storage Isolation's `configuration.json` over an order-preserving tree.
  *
  * Every edit changes only the members it names. A file that is not edited
@@ -56,13 +68,34 @@ public class RuleFile private constructor(
 
     /** Rules for user 0 (`user_id` exactly 0), in file order. */
     public val rules: List<Rule> by lazy {
-        packages().items.mapIndexedNotNull { index, item ->
+        packageList.items.mapIndexedNotNull { index, item ->
             val r = item as? JsonObject ?: return@mapIndexedNotNull null
             if ((r["user_id"] as? JsonNumber)?.literal != "0") return@mapIndexedNotNull null
             val name = (r["package_name"] as? JsonString)?.value ?: return@mapIndexedNotNull null
             Rule(index, name, r["enabled"] == JsonBoolean.TRUE, MountDirs.read(r["mount_dirs"] as? JsonObject))
         }
     }
+
+    /**
+     * Every `packages[]` entry with a numeric `user_id` and a `package_name`, in file
+     * order. The load check uses these: a backend loads the rules of every user.
+     */
+    public val allRules: List<RuleKey> by lazy {
+        packageList.items.mapNotNull { item ->
+            val r = item as? JsonObject ?: return@mapNotNull null
+            val user = (r["user_id"] as? JsonNumber)?.literal ?: return@mapNotNull null
+            val name = (r["package_name"] as? JsonString)?.value ?: return@mapNotNull null
+            RuleKey(user, name, r["enabled"] == JsonBoolean.TRUE)
+        }
+    }
+
+    /** How many user-0 export rules (`observers[]`) [name] has, enabled or not. */
+    public fun exportCount(name: String): Int =
+        (root["observers"] as? JsonArray)?.items.orEmpty().count { item ->
+            val o = item as? JsonObject ?: return@count false
+            val user = (o["user_id"] as? JsonNumber)?.literal ?: "0"
+            (o["package_name"] as? JsonString)?.value == name && user == "0"
+        }
 
     /** The first user-0 rule named [name] (a package, or `shared-<sharedUserId>`). */
     public fun rule(name: String): Rule? = rules.firstOrNull { it.name == name }
@@ -80,7 +113,7 @@ public class RuleFile private constructor(
         return when {
             rule != null -> editRule(rule) { it.with("enabled", JsonBoolean.of(enabled)) }
             !enabled -> this
-            else -> withRoot(root.with("packages", packages() + newRule(name)))
+            else -> withRoot(root.with("packages", packageList + newRule(name)))
         }
     }
 
@@ -117,21 +150,36 @@ public class RuleFile private constructor(
         }
     }
 
-    private fun newRule(name: String): JsonObject =
-        JsonObject.of(
-            "mount_dirs" to JsonObject.of("flags" to JsonNumber(0)),
-            "package_name" to JsonString(name),
-            "enabled" to JsonBoolean.TRUE,
-            "user_id" to JsonNumber(0),
-        )
+    /**
+     * Removes [name]'s user-0 rule, its export rules (`observers[]`) and its
+     * `enhanced_mode.package_override` entries, as the 2.1 WebUI does for a rule whose
+     * app isn't installed. Everything else stays byte for byte.
+     */
+    public fun withoutRule(name: String): RuleFile {
+        var r = root
+        r = r.withFiltered("packages") { !(it.isUser0() && (it["package_name"] as? JsonString)?.value == name) }
+        r = r.withFiltered("observers") { !(it.isUser0OrUnset() && (it["package_name"] as? JsonString)?.value == name) }
+        val em = r["enhanced_mode"] as? JsonObject
+        if (em != null) {
+            val filtered =
+                em.withFiltered("package_override") {
+                    !(
+                        it.isUser0OrUnset() &&
+                            (it["name"] as? JsonString)?.value == name
+                    )
+                }
+            if (filtered !== em) r = r.with("enhanced_mode", filtered)
+        }
+        return withRoot(r)
+    }
 
-    private fun packages(): JsonArray = root["packages"] as? JsonArray ?: JsonArray.EMPTY
+    private val packageList: JsonArray get() = root["packages"] as? JsonArray ?: JsonArray.EMPTY
 
     private fun editRule(
         rule: Rule,
         edit: (JsonObject) -> JsonObject,
     ): RuleFile {
-        val list = packages()
+        val list = packageList
         return withRoot(root.with("packages", list.with(rule.index, edit(list[rule.index] as JsonObject))))
     }
 

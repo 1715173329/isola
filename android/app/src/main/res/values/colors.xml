@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FF00695C</color>
+    <!-- Addendum G10: the launcher background is primary tone 40. -->
+    <color name="ic_launcher_background">#FF00696B</color>
+    <!-- The `page` role (addendum C3), behind the splash and the first frame. -->
+    <color name="page">#FFF0F4F3</color>
 </resources>

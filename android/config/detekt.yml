@@ -12,6 +12,9 @@ style:
   MagicNumber:
     # An enum constructor argument is the constant's definition (CONTROL-API exit codes).
     ignoreEnums: true
+    # So is a named property: the design-token tables (colour roles from teal-scheme.json,
+    # easing curves, tile colours) are numbers by nature, named once where they are defined.
+    ignorePropertyDeclaration: true
   UnusedPrivateMember:
     # Compose previews are used by the IDE, not by code.
     ignoreAnnotated: ['Preview']
