@@ -17,9 +17,11 @@ import org.junit.runner.RunWith
 
 /**
  * The read target of ADR-0002 Amendment 1 (under 5 ms per read on the AVD), measured through
- * the real root service: `readState` and `engine(rules)`, each [RUNS] times after [WARM_UP]
- * calls. It logs one summary line per call under [RootConnection.TIMING_TAG] and fails no
- * build on time: the AVD sitting reads the numbers. Without root it is skipped.
+ * the real root service: `readState` and `engine(rules)`, and NA3.b's `listDirs` (the top of
+ * internal storage, and one level down at depth 2) and `manageStorageOps` (this app, and five
+ * system packages), each [RUNS] times after [WARM_UP] calls. It logs one summary line per
+ * call under [RootConnection.TIMING_TAG] and fails no build on time: the AVD sitting reads
+ * the numbers. Without root it is skipped.
  */
 @RunWith(AndroidJUnit4::class)
 class RootTimingTest {
@@ -35,10 +37,21 @@ class RootTimingTest {
                 assumeTrue("root is not available: $state", state == RootState.Ready)
                 measure("readState") { root.readState().micros }
                 measure("engine.rules") { root.engine(EngineCommand.RULES).micros }
+                // The app side only gets the typed reply, so these log the round trip twice.
+                measure("listDirs.top") { timed { root.listDirs("", 1) } }
+                measure("listDirs.depth2") { timed { root.listDirs("", 2) } }
+                measure("manageStorageOps.1") { timed { root.manageStorageOps(listOf(context.packageName)) } }
+                measure("manageStorageOps.6") { timed { root.manageStorageOps(listOf(context.packageName) + SYSTEM) } }
             }
         } finally {
             scope.cancel()
         }
+    }
+
+    private inline fun timed(call: () -> Unit): Long {
+        val started = System.nanoTime()
+        call()
+        return (System.nanoTime() - started) / NANOS_PER_MICRO
     }
 
     private suspend fun measure(
@@ -68,5 +81,13 @@ class RootTimingTest {
         const val P95 = 95
         const val NANOS_PER_MICRO = 1_000L
         const val CONNECT_WAIT = 30_000L
+        val SYSTEM =
+            listOf(
+                "com.android.settings",
+                "com.android.shell",
+                "com.android.providers.media.module",
+                "com.android.documentsui",
+                "com.android.systemui",
+            )
     }
 }

@@ -15,7 +15,7 @@ import java.io.IOException
 class IsolaRootService : RootService() {
     override fun onBind(intent: Intent): IBinder {
         val script = ScriptInstaller(assets)::verifiedPath
-        return RootImpl(RootOps(script, socket = LocalEngineSocket()))
+        return RootImpl(RootOps(script, socket = LocalEngineSocket(), appOps = PlatformAppOps(this)))
     }
 }
 
@@ -35,6 +35,13 @@ internal class RootImpl(
     ): CommitResult = ops.commit(expectedSha, bytes)
 
     override fun reload(expectedRules: Int): ExecResult = ops.reload(expectedRules)
+
+    override fun listDirs(
+        path: String,
+        depth: Int,
+    ): DirsResult = ops.listDirs(path, depth)
+
+    override fun manageStorageOps(packages: Array<String>): AppOpsResult = ops.manageStorageOps(packages)
 }
 
 /** Where the root service looks. Tests point it at a temp directory. */
@@ -45,6 +52,8 @@ internal data class RootPaths(
     /** Storage Isolation's data dir, for `.server_version`. */
     val siDir: File = File("/data/adb/storage-isolation"),
     val proc: File = File("/proc"),
+    /** Internal storage as root sees it, under FUSE: what `listDirs` reads. */
+    val media: File = File("/data/media/0"),
 ) {
     val isolad: File get() = File(engineDir, "bin/isolad")
 }
@@ -65,8 +74,10 @@ internal class RootOps(
     socket: EngineSocket? = null,
     private val writer: RuleWriter = SirmRuleWriter(script),
     private val sh: String = SH,
+    private val appOps: AppOpsReader = CliAppOps(),
 ) {
     private val engineClient = EngineClient(paths.isolad.path, socket)
+    private val dirs = DirLister(paths.media)
 
     /** One write or reload at a time in this process (ADR-0002 decision 4). */
     private val writeLock = Any()
@@ -152,6 +163,23 @@ internal class RootOps(
             sirm(listOf("restart", expectedRules.coerceAtLeast(0).toString()), timeoutMillis = RELOAD_TIMEOUT)
         }
 
+    /** `sirm.sh dirs` semantics by java.io ([DirLister]). */
+    fun listDirs(
+        path: String,
+        depth: Int,
+    ): DirsResult = dirs.list(path, depth)
+
+    /** `sirm.sh appinfo` semantics: package names that aren't `[A-Za-z0-9._]+` are skipped. */
+    fun manageStorageOps(packages: Array<String>): AppOpsResult {
+        val started = System.nanoTime()
+        val valid = packages.filter { PACKAGE.matches(it) }.distinct()
+        return AppOpsResult().apply {
+            this.packages = valid.toTypedArray()
+            modes = Array(valid.size) { appOps.mode(valid[it]) }
+            micros = (System.nanoTime() - started) / NANOS_PER_MICRO
+        }
+    }
+
     private fun sirm(
         args: List<String>,
         timeoutMillis: Long,
@@ -186,6 +214,7 @@ internal class RootOps(
         private const val NANOS_PER_MICRO = 1_000L
         private val ENGINE_COMMANDS = setOf("status", "rules", "version")
         private val SHA = Regex("[0-9a-f]{64}|none")
+        private val PACKAGE = Regex("[A-Za-z0-9._]+")
 
         /** `restart` waits up to 15 s for Storage Isolation, or 10 s for isolad to start, then reloads. */
         private const val RELOAD_TIMEOUT = 45_000L

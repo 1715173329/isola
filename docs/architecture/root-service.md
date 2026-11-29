@@ -7,7 +7,7 @@ the ADR. Contract for `sirm.sh`: [`sirm-contract.md`](sirm-contract.md). Engine 
 
 ## The interface
 
-`IIsolaRoot.aidl`, version 1, not released yet. Once released, calls are only added,
+`IIsolaRoot.aidl`, version 2 (NA3.b added `listDirs` and `manageStorageOps`), not released yet. Once released, calls are only added,
 never changed, and `VERSION` goes up with each addition (ADR-0001's `legacy`,
 `listDirs`, `backups`, `mounts` and `manageStorageOps` come with NA3).
 
@@ -17,6 +17,8 @@ never changed, and `VERSION` goes up with each addition (ADR-0001's `legacy`,
 | `engine(command)` | `isolad status`, `rules` or `version`; anything else is refused with exit 2 and nothing runs | `ExecResult` |
 | `commit(sha, bytes)` | the `RuleWriter` (below) | `CommitResult` |
 | `reload(n)` | `sh <bundled sirm.sh> restart <n>` | `ExecResult` |
+| `listDirs(path, depth)` | `sirm.sh dirs` semantics by java.io under `/data/media/0` (`DirLister`): depth 1 or 2, hidden folders skipped, each with whether it has a visible subfolder, sorted by UTF-8 bytes | `DirsResult` |
+| `manageStorageOps(pkgs)` | the `MANAGE_EXTERNAL_STORAGE` app-op per valid package: AppOpsManager as root, with `cmd appops get` as the fallback for a package where that fails | `AppOpsResult` |
 
 - **No `sirm.sh` on the read path** (Amendment 1). `:core`'s
   `BackendStatus.from(BackendProbe, …)` judges the facts `readState` collects with the
@@ -37,9 +39,19 @@ never changed, and `VERSION` goes up with each addition (ADR-0001's `legacy`,
 - **Narrow calls, checked in the root process.** `commit` refuses a SHA that isn't 64
   lower-case hex digits or `none` before the writer runs. No call takes a free-form
   command. Commits and reloads are serialised in the root process.
+- **`listDirs`** checks its arguments as `sirm.sh dirs` does (no leading `/`, no empty, `.`
+  or `..` segment, depth 1 or 2) and returns `REFUSED` before reading anything. Like `find`,
+  it doesn't follow symbolic links below the listed folder. One hardening beyond the script:
+  a path that resolves outside `/data/media/0` through a link reads as missing.
+- **`manageStorageOps`** reads the raw mode the platform enforces
+  (`unsafeCheckOpRawNoThrow`): the uid mode when one is set, else the package mode.
+  Settings' *All files access* sets the uid mode, so this is right where `sirm.sh appinfo`
+  (which reads only the package line of `appops get`) can say `default`. The fallback,
+  `cmd appops get`, reads the output the way `sirm.sh appinfo` does.
 - **Timings.** `RootConnection` logs every call as `<call> app_us=<n> root_us=<n>` under
   the logcat tag `IsolaTiming` (no data, only times). `RootTimingTest` (device test)
-  logs p50 and p95 of `readState` and `engine(rules)` over 50 runs.
+  logs p50 and p95 of `readState`, `engine(rules)`, `listDirs` and `manageStorageOps` over 50
+  runs.
 
 ## The writer
 

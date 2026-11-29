@@ -1,7 +1,10 @@
 package io.github.nongfsq.isola.root
 
 import io.github.nongfsq.isola.core.root.BackendProbe
+import io.github.nongfsq.isola.core.root.DirEntry
+import io.github.nongfsq.isola.core.root.DirListing
 import io.github.nongfsq.isola.core.root.ExecOutput
+import io.github.nongfsq.isola.core.root.ManageMode
 import io.github.nongfsq.isola.core.root.RootRead
 import io.github.nongfsq.isola.core.root.RulesRead
 import io.github.nongfsq.isola.core.sirm.CommitOutcome
@@ -69,4 +72,27 @@ internal fun StateBlob.toRead(): RootRead {
             daemonPid.takeIf { it > 0 },
         )
     return RootRead(read, probe, micros)
+}
+
+internal fun DirsResult.toListing(): DirListing =
+    when (status) {
+        DirsResult.OK -> {
+            val names = paths ?: emptyArray()
+            val kids = children ?: BooleanArray(0)
+            DirListing.Ok(names.mapIndexed { i, p -> DirEntry(p, kids.getOrElse(i) { false }) })
+        }
+
+        DirsResult.MISSING -> {
+            DirListing.Missing
+        }
+
+        else -> {
+            DirListing.Refused(reason ?: "refused")
+        }
+    }
+
+internal fun AppOpsResult.toModes(): Map<String, ManageMode> {
+    val names = packages ?: emptyArray()
+    val words = modes ?: emptyArray()
+    return names.indices.associate { names[it] to ManageMode.of(words.getOrNull(it)) }
 }

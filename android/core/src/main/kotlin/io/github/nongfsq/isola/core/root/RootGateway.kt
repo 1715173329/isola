@@ -34,6 +34,21 @@ public interface RootGateway {
 
     /** `sirm.sh restart <expectedRules>`: asks the backend to load the file. */
     public suspend fun reload(expectedRules: Int): ExecOutput
+
+    /**
+     * NA3.b. The folders under internal storage's [path] (`""` for the top), [depth] 1 or 2
+     * levels down, with `sirm.sh dirs` semantics, read by java.io in the root process.
+     */
+    public suspend fun listDirs(
+        path: String,
+        depth: Int,
+    ): DirListing
+
+    /**
+     * NA3.b. The `MANAGE_EXTERNAL_STORAGE` app-op of each package (`sirm.sh appinfo`). Package
+     * names that aren't `[A-Za-z0-9._]+` are skipped, so they have no entry.
+     */
+    public suspend fun manageStorageOps(packages: List<String>): Map<String, ManageMode>
 }
 
 /** The read-only isolad commands the root service runs. Writes go through `sirm.sh` only. */

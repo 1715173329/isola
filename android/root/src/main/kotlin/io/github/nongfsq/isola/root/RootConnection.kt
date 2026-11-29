@@ -10,8 +10,10 @@ import android.util.Log
 import com.topjohnwu.superuser.NoShellException
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ipc.RootService
+import io.github.nongfsq.isola.core.root.DirListing
 import io.github.nongfsq.isola.core.root.EngineCommand
 import io.github.nongfsq.isola.core.root.ExecOutput
+import io.github.nongfsq.isola.core.root.ManageMode
 import io.github.nongfsq.isola.core.root.RootGateway
 import io.github.nongfsq.isola.core.root.RootRead
 import io.github.nongfsq.isola.core.root.RootUnavailableException
@@ -48,6 +50,7 @@ sealed interface RootState {
  * made before the service is ready wait for it, and fail with [RootUnavailableException]
  * when root is denied or the service doesn't come up.
  */
+@Suppress("TooManyFunctions") // One suspend function per AIDL call, plus start and retry.
 class RootConnection(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -161,6 +164,14 @@ class RootConnection(
 
     override suspend fun reload(expectedRules: Int): ExecOutput =
         call("reload", { it.micros }) { it.reload(expectedRules).toOutput() }
+
+    override suspend fun listDirs(
+        path: String,
+        depth: Int,
+    ): DirListing = call("listDirs", { it.micros }) { it.listDirs(path, depth) }.toListing()
+
+    override suspend fun manageStorageOps(packages: List<String>): Map<String, ManageMode> =
+        call("manageStorageOps", { it.micros }) { it.manageStorageOps(packages.toTypedArray()) }.toModes()
 
     companion object {
         /** Logcat tag of the per-call timings: `<call> app_us=<n> root_us=<n>`. */

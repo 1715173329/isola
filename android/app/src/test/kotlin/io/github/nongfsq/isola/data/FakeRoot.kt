@@ -1,8 +1,10 @@
 package io.github.nongfsq.isola.data
 
 import io.github.nongfsq.isola.core.root.BackendProbe
+import io.github.nongfsq.isola.core.root.DirListing
 import io.github.nongfsq.isola.core.root.EngineCommand
 import io.github.nongfsq.isola.core.root.ExecOutput
+import io.github.nongfsq.isola.core.root.ManageMode
 import io.github.nongfsq.isola.core.root.RootGateway
 import io.github.nongfsq.isola.core.root.RootRead
 import io.github.nongfsq.isola.core.root.RootUnavailableException
@@ -43,6 +45,12 @@ class FakeRoot(
     val commits = mutableListOf<Pair<String, ByteArray>>()
     val reloads = mutableListOf<Int>()
     var backups = 0
+
+    /** `listDirs` replies by path; any other path is missing. */
+    val dirs = mutableMapOf<String, DirListing>()
+
+    /** `manageStorageOps` modes by package; any other package is `default`. */
+    val manageModes = mutableMapOf<String, ManageMode>()
 
     val sha: String get() = sha(disk)
 
@@ -105,6 +113,14 @@ class FakeRoot(
         reloads += expectedRules
         return ExecOutput.of(0, "BACKEND=engine\nOLD_PID=42\nNEW_PID=42\nOK=1\n")
     }
+
+    override suspend fun listDirs(
+        path: String,
+        depth: Int,
+    ): DirListing = dirs[path] ?: DirListing.Missing
+
+    override suspend fun manageStorageOps(packages: List<String>): Map<String, ManageMode> =
+        packages.associateWith { manageModes[it] ?: ManageMode.DEFAULT }
 
     companion object {
         const val VERSION = "0.2.0"
