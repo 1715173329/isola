@@ -126,7 +126,7 @@ All of it runs in `./gradlew check` (inside `./scripts/check.sh`) and gates at z
 | `:core` JVM tests | 91 pass, 0 skipped | no skipped or disabled tests | `./gradlew check`, 2026-11-29 (NA2; 48 before) |
 | `:root` JVM tests | 14 pass, 0 skipped | no skipped or disabled tests | same (NA2) |
 | `:app` JVM tests | 20 pass, 0 skipped | no skipped or disabled tests | same (NA2) |
-| `:app` device tests | 11 Compose UI tests and the root timing test, compiled by `check`; not run yet | run on the AVD with the control centre's OK | NA2 |
+| `:app` device tests | 11 Compose UI tests and the root timing test: all pass on emulator-5556 | run on the AVD with the control centre's OK | NA2 sitting, 2026-11-29 |
 | Merged manifests declaring INTERNET | 0 of 2 variants | stays 0 | `:app:check{Debug,Release}NoInternet` |
 
 ## 4. Modification plan
