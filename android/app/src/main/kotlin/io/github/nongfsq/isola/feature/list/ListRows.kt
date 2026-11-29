@@ -113,8 +113,8 @@ private fun seesText(note: RowNote.Sees): String {
 }
 
 /**
- * The backend banner (addendum F3). *Details* opens S7, which arrives in NA3.c; until then
- * the refused, unsupported and not-responding banners have no action.
+ * The backend banner (addendum F3). *Details* opens S7; outside S7's host the refused,
+ * unsupported and not-responding banners have no action.
  */
 @Composable
 fun BackendBanner(
@@ -124,6 +124,7 @@ fun BackendBanner(
     modifier: Modifier = Modifier,
 ) {
     val start = BannerAction(stringResource(R.string.action_start), actions.onStart)
+    val details = actions.onOpenServer?.let { BannerAction(stringResource(R.string.action_details), it) }
     val (title, subtitle, action) =
         when (condition) {
             BackendCondition.RUNNING -> {
@@ -139,15 +140,15 @@ fun BackendBanner(
             }
 
             BackendCondition.REFUSED -> {
-                Triple(R.string.banner_engine_refused_title, R.string.banner_engine_refused_sub, null)
+                Triple(R.string.banner_engine_refused_title, R.string.banner_engine_refused_sub, details)
             }
 
             BackendCondition.UNSUPPORTED -> {
-                Triple(R.string.banner_engine_unsupported_title, R.string.banner_engine_unsupported_sub, null)
+                Triple(R.string.banner_engine_unsupported_title, R.string.banner_engine_unsupported_sub, details)
             }
 
             BackendCondition.NOT_RESPONDING -> {
-                Triple(R.string.banner_engine_not_responding_title, R.string.banner_engine_not_responding_sub, null)
+                Triple(R.string.banner_engine_not_responding_title, R.string.banner_engine_not_responding_sub, details)
             }
         }
     IsolaBanner(BannerKind.Caution, stringResource(title), modifier, stringResource(subtitle), action)

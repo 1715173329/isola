@@ -16,7 +16,10 @@ sealed interface RulesPhase {
 
     data object Live : RulesPhase
 
-    /** No rule file: S8 "Storage Isolation not found". */
+    /**
+     * No rule file: S8 "Storage Isolation not found", or, when the engine is the backend, the
+     * offer to create one ([RulesState.backend] is set; roadmap S4).
+     */
     data object NoFile : RulesPhase
 
     /** The rule file isn't valid JSON: S8 with the reason. */
@@ -100,6 +103,13 @@ sealed interface RulesEvent {
 
     /** The commit found the file changed on disk; nothing was overwritten. */
     data object Conflict : RulesEvent
+
+    /** A message from a screen, with at most one action (S7: "Diagnostics copied", "Backup restored…"). */
+    data class Notice(
+        val text: String,
+        val action: String? = null,
+        val onAction: (() -> Unit)? = null,
+    ) : RulesEvent
 
     /** "Couldn't apply: <reason>", with **Retry**. A failed write was rolled back first. */
     data class Failed(

@@ -1,5 +1,6 @@
 package io.github.nongfsq.isola.root;
 
+import io.github.nongfsq.isola.root.BackupsBlob;
 import io.github.nongfsq.isola.root.CommitResult;
 import io.github.nongfsq.isola.root.ExecResult;
 import io.github.nongfsq.isola.root.StateBlob;
@@ -8,7 +9,7 @@ import io.github.nongfsq.isola.root.StateBlob;
 // Versioned: once released, a call is only added, never changed, and VERSION goes up with
 // each addition. Version 1 is not released yet.
 interface IIsolaRoot {
-    const int VERSION = 1;
+    const int VERSION = 2;
 
     int version();
 
@@ -25,4 +26,22 @@ interface IIsolaRoot {
 
     // sirm.sh restart <expectedRules>: the backend loads the file.
     ExecResult reload(int expectedRules);
+
+    // ---- Version 2 (NA3.c): the server sheet, backups and diagnostics. Append only.
+
+    // Storage Isolation's server facts: sirm.sh status, then sirm.sh loaded, in one reply.
+    ExecResult legacy();
+
+    // The newest backups with their bytes, newest first (sirm.sh backups).
+    BackupsBlob backups();
+
+    // sirm.sh restore semantics through the RuleWriter: file must be a backup from backups(), the
+    // rule file must still have expectedSha, and the current file is backed up first.
+    CommitResult restore(String file, String expectedSha);
+
+    // sirm.sh mounts semantics: MOUNT= lines from isolad's primary records, or from /proc.
+    ExecResult mounts(in String[] pkgs);
+
+    // The N7 Copy diagnostics report, assembled here. Never the rule file's content.
+    String diagnostics();
 }

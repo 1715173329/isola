@@ -2,6 +2,7 @@ package io.github.nongfsq.isola.data
 
 import io.github.nongfsq.isola.core.root.RootGateway
 import io.github.nongfsq.isola.core.root.RootUnavailableException
+import io.github.nongfsq.isola.core.root.RulesRead
 import io.github.nongfsq.isola.core.rules.RuleFile
 import io.github.nongfsq.isola.core.sirm.BackendKind
 import io.github.nongfsq.isola.core.sirm.CommitOutcome
@@ -165,27 +166,134 @@ class RulesController(
         }
     }
 
-    /** **Start** / **Reload rules**: asks the backend to load the file on disk. */
-    fun restartBackend() {
+    /** **Start** / **Reload rules**: asks the backend to load the file on disk. The job ends when it has answered. */
+    fun restartBackend(): Job? {
         val s = mutableState.value
-        val disk = s.disk ?: return
-        if (applying || !s.live) return
-        pump =
-            scope.launch {
+        val disk = s.disk
+        if (disk == null || applying || !s.live) return null
+        hold?.cancel()
+        return scope
+            .launch {
                 setApply(ApplyStatus.Applying)
                 val status = guarded { reloadStep(disk, startStopped = true) } ?: return@launch
                 finish(status)
+            }.also { pump = it }
+    }
+
+    /** Shows a screen's own message in the snackbar (through [events]). */
+    fun notice(
+        text: String,
+        action: String? = null,
+        onAction: (() -> Unit)? = null,
+    ) {
+        mutableEvents.tryEmit(RulesEvent.Notice(text, action, onAction))
+    }
+
+    /**
+     * A write that is not an edit of [RulesState.file]: restoring a backup (S7), or creating the
+     * rule file when there is none (roadmap S4). [write] gets the SHA of the file on disk (`none`
+     * without one) and writes through the root side's `RuleWriter`. Then the file is read again
+     * and the backend loads it, as after an edit: *Applying*, then *Applied*, *Saved* or *Not
+     * applied*. A conflict re-reads and raises *Rules changed elsewhere*. Undo of the last edit
+     * no longer applies; [onSaved] gets the outcome, for the caller's own Undo. A failure shows
+     * [failText] of its reason.
+     *
+     * Returns null, and writes nothing, while a change applies or an edit isn't saved yet.
+     */
+    fun write(
+        failText: (String) -> String,
+        onSaved: (CommitOutcome.Saved) -> Unit = {},
+        write: suspend (expectedSha: String) -> CommitOutcome,
+    ): Job? {
+        val s = mutableState.value
+        val ready = (s.live && s.diskSha != null && s.file == s.disk) || s.phase == RulesPhase.NoFile
+        if (applying || !ready) return null
+        hold?.cancel()
+        val sha = s.diskSha ?: RulesRead.NO_FILE_SHA
+        return scope.launch { externalWrite(sha, failText, onSaved, write) }.also { pump = it }
+    }
+
+    private suspend fun externalWrite(
+        sha: String,
+        failText: (String) -> String,
+        onSaved: (CommitOutcome.Saved) -> Unit,
+        write: suspend (expectedSha: String) -> CommitOutcome,
+    ) {
+        setApply(ApplyStatus.Applying)
+        val outcome =
+            try {
+                write(sha)
+            } catch (e: RootUnavailableException) {
+                // The root process went away mid-write: the file may or may not have changed.
+                CommitOutcome.Failed(e.message.orEmpty(), written = true)
             }
+        undoState = UndoState()
+        rolledBack = null
+        when (outcome) {
+            CommitOutcome.Conflict -> {
+                onConflict()
+            }
+
+            is CommitOutcome.Failed -> {
+                setApply(ApplyStatus.NotApplied(outcome.reason))
+                mutableEvents.tryEmit(RulesEvent.Notice(failText(outcome.reason)))
+                if (outcome.written) reread(changedElsewhere = false, ApplyStatus.NotApplied(outcome.reason))
+            }
+
+            is CommitOutcome.Saved -> {
+                afterExternalWrite(outcome, onSaved)
+            }
+        }
+    }
+
+    private suspend fun afterExternalWrite(
+        saved: CommitOutcome.Saved,
+        onSaved: (CommitOutcome.Saved) -> Unit,
+    ) {
+        val read = calls.read()
+        if (read !is LiveRead.Ok) {
+            onRead(read)
+            return
+        }
+        mutableState.update {
+            it.copy(
+                phase = RulesPhase.Live,
+                file = read.file,
+                disk = read.file,
+                diskSha = read.sha,
+                backend = read.backend,
+                backendKind = read.backend.kind,
+                engine = read.engine ?: it.engine,
+                changedElsewhere = false,
+            )
+        }
+        onSaved(saved)
+        val status = guarded { reloadStep(read.file, startStopped = false) } ?: return
+        finish(status)
     }
 
     private fun onRead(read: LiveRead) {
         val s = mutableState.value
         mutableState.value =
             when (read) {
-                is LiveRead.NoRoot -> s.dropped(RulesPhase.NoRoot(read.reason))
-                LiveRead.NoFile -> s.dropped(RulesPhase.NoFile)
-                is LiveRead.Invalid -> s.dropped(RulesPhase.Invalid(read.reason))
-                is LiveRead.Ok -> fromLive(s, read)
+                is LiveRead.NoRoot -> {
+                    s.dropped(RulesPhase.NoRoot(read.reason))
+                }
+
+                is LiveRead.NoFile -> {
+                    s
+                        .dropped(
+                            RulesPhase.NoFile,
+                        ).copy(backend = read.backend, backendKind = read.backend.kind)
+                }
+
+                is LiveRead.Invalid -> {
+                    s.dropped(RulesPhase.Invalid(read.reason))
+                }
+
+                is LiveRead.Ok -> {
+                    fromLive(s, read)
+                }
             }
         if (mutableState.value.let { it.live && it.file != it.disk }) startPump()
     }
