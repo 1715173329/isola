@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Host tests for sirm.sh `loaded` and `restart` on the Storage Isolation backend.
+# Host tests for sirm.sh: `loaded` and `restart` on the Storage Isolation backend,
+# and the write path (stage-begin, stage-append, apply, commit, restore) in write.sh.
 # Runs sirm.sh under a POSIX shell (dash if installed) with stub id, pidof,
 # logcat and sha256sum on PATH and SIRM_TEST_ROOT pointing at a temp dir.
 # No device, no root. Fictional data only.
@@ -85,6 +86,9 @@ ok() {
   if [ "$casefail" -eq 0 ]; then printf 'ok   %s\n' "$1"; else printf 'FAIL %s\n' "$1"; fi
   casefail=0
 }
+
+# shellcheck source=tests/sirm/write.sh
+. "$PWD/tests/sirm/write.sh"
 
 # --- cases -------------------------------------------------------------------
 
@@ -183,5 +187,6 @@ t_sha_changed
 t_other_pid_lines_only
 t_server_down
 t_restart_writes_cache
+write_cases
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

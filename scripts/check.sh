@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Validation entry: run before reporting a change complete.
-# Checks shell scripts, JavaScript syntax, JSON files, module.prop, and the build.
+# Checks shell scripts, sirm.sh host tests, JavaScript syntax, JSON files, module.prop, and the build.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -11,10 +11,13 @@ bad() { printf 'FAIL: %s\n' "$1"; fail=1; }
 step "shellcheck (module scripts as POSIX sh; warnings and errors fail)"
 if command -v shellcheck >/dev/null 2>&1; then
   shellcheck -S warning -s sh module/customize.sh module/action.sh module/service.sh module/bin/sirm.sh || bad shellcheck-module
-  shellcheck -S warning build.sh scripts/check.sh || bad shellcheck-tools
+  shellcheck -S warning build.sh scripts/check.sh tests/sirm/run.sh tests/sirm/write.sh || bad shellcheck-tools
 else
   echo "skip: shellcheck not installed"
 fi
+
+step "sirm.sh host tests"
+tests/sirm/run.sh || bad tests/sirm
 
 step "node --check (WebUI and desktop mock)"
 for f in module/webroot/app.js dev/mock.js; do

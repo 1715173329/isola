@@ -1,8 +1,9 @@
 #!/system/bin/sh
-# Isola - root backend for the WebUI.
+# Isola - root backend for the WebUI (2.x) and the native app's RootService (3.0).
 # Usage: sh sirm.sh <command> [args]
 # All output is line-oriented "KEY=value" or tab-separated records so the
-# WebUI (and humans over adb) can parse it without jq.
+# callers (and humans over adb) can parse it without jq.
+# Contract: docs/architecture/sirm-contract.md. Change it there first.
 
 # Test-only: tests/sirm/run.sh points this at a temp dir. Unset on a device.
 ROOT=${SIRM_TEST_ROOT:-}
@@ -388,7 +389,7 @@ install_file() {
   ctx=$(ls -Z "$CONFIG" 2>/dev/null | cut -d' ' -f1)
   [ -n "$ctx" ] && [ "$ctx" != "?" ] || ctx=u:object_r:adb_data_file:s0
   tmp=$SI_DIR/.configuration.json.sirm-tmp
-  cp "$src" "$tmp" || die "cannot write $tmp"
+  cp "$src" "$tmp" || { rm -f "$tmp"; die "cannot write $tmp"; }
   chown 0:0 "$tmp"
   chmod 600 "$tmp"
   chcon "$ctx" "$tmp" 2>/dev/null
@@ -409,24 +410,45 @@ check_json_shape() {
   grep -q '"mount_dirs_templates"' "$f" || die "staged file has no mount_dirs_templates field"
 }
 
+# install_checked <file> <expected_current_sha> <expected_byte_count>
+# The write path shared by apply and commit: size, shape, SHA conflict check,
+# backup, then install_file. Nothing is written before the SHA check passes.
+install_checked() {
+  len=$(wc -c < "$1" | tr -d ' ')
+  [ "$len" = "$3" ] || die "size mismatch: got $len, expected $3"
+  check_json_shape "$1"
+  current=$(sha_of "$CONFIG")
+  if [ "$2" != "$current" ]; then
+    echo "CONFLICT=1"
+    die "configuration.json changed on disk since it was loaded (expected $2, found $current); reload first"
+  fi
+  backup_current
+  install_file "$1"
+}
+
 # apply <expected_current_sha> <expected_byte_count>
 cmd_apply() {
-  expected_sha=$1
-  expected_len=$2
   [ -f "$STAGE.b64" ] || die "nothing staged"
   base64 -d "$STAGE.b64" > "$STAGE" 2>/dev/null || die "base64 decode failed"
   rm -f "$STAGE.b64"
-  len=$(wc -c < "$STAGE" | tr -d ' ')
-  [ "$len" = "$expected_len" ] || die "size mismatch: got $len, expected $expected_len"
-  check_json_shape "$STAGE"
-  current=$(sha_of "$CONFIG")
-  if [ "$expected_sha" != "$current" ]; then
-    echo "CONFLICT=1"
-    die "configuration.json changed on disk since it was loaded (expected $expected_sha, found $current); reload first"
-  fi
-  backup_current
-  install_file "$STAGE"
+  install_checked "$STAGE" "$1" "$2"
   rm -f "$STAGE"
+  echo "OK=1"
+}
+
+# commit <expected_current_sha> <expected_byte_count> < new file
+# stage-begin, stage-append and apply in one call, for the native app. The new
+# file comes raw on stdin; the caller closes stdin after the last byte. It is
+# staged in a per-process file, so a WebUI stage in progress is not touched.
+cmd_commit() {
+  [ -n "$1" ] || die "usage: commit <expected_sha> <byte_count> < file"
+  case "$2" in ''|*[!0-9]*) die "usage: commit <expected_sha> <byte_count> < file" ;; esac
+  ensure_dirs
+  cstage=$DATA_DIR/commit.$$.json
+  trap 'rm -f "$cstage"' EXIT
+  cat > "$cstage" || die "cannot write $cstage"
+  install_checked "$cstage" "$1" "$2"
+  rm -f "$cstage"
   echo "OK=1"
 }
 
@@ -760,6 +782,7 @@ case "$cmd" in
   stage-begin) rm -f "$STAGE.b64"; cmd_stage_begin ;;
   stage-append) cmd_stage_append "$1" ;;
   apply) cmd_apply "$1" "$2" ;;
+  commit) cmd_commit "$1" "$2" ;;
   backup) backup_current ;;
   restart) cmd_restart "$1" ;;
   force-stop) cmd_force_stop "$@" ;;
@@ -776,7 +799,7 @@ case "$cmd" in
   new-apps) cmd_new_apps ;;
   new-apps-clear) cmd_new_apps_clear "$@" ;;
   *)
-    echo "usage: sirm.sh status|read|apps|appinfo <pkg>...|dirs <path> [1|2]|loaded|backup|backups|restart [n]|mounts <pkg>...|force-stop <pkg>...|restore <file> [sha]|notify on|off|new-apps|new-apps-clear [pkg...]|watch-start"
+    echo "usage: sirm.sh status|read|commit <sha> <bytes> < file|apps|appinfo <pkg>...|dirs <path> [1|2]|loaded|backup|backups|restart [n]|mounts <pkg>...|force-stop <pkg>...|restore <file> [sha]|notify on|off|new-apps|new-apps-clear [pkg...]|watch-start"
     exit 2
     ;;
 esac

@@ -18,6 +18,9 @@ Dossier: [`docs/renovation/2026-11-29-dossier.md`](../renovation/2026-11-29-doss
   experience**. Development cost, toolchain size and migration effort are recorded
   for planning, but they aren't criteria. The fast path (FP1–FP7) is cancelled,
   except the `sirm.sh commit` command, which the native app reuses (see Decisions).
+- **2026-11-29, [ADR-0002](ADR-0002-root-boundary.md) (proposed) narrows `commit`.** It takes the
+  file on stdin and does the write only; the reload and force-stop stay separate calls
+  from the RootService.
 
 ## Context
 
