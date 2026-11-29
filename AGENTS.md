@@ -1,9 +1,9 @@
 # Isola agent contract
 
 ## Purpose and precedence
-- A KernelSU Next module with a WebUI that edits the rule file of Storage
-  Isolation (by RikkaApps) on Android 17, where the official app shows an empty
-  app list. The user's current request comes first, then this file, then the
+- A KernelSU Next module that edits the rule file of Storage Isolation (by
+  RikkaApps) on Android 17, where the official app shows an empty app list. The
+  2.x line has a WebUI; from 3.0 a native Android app replaces it. The user's current request comes first, then this file, then the
   documents it points to.
 
 ## Authority
@@ -11,7 +11,8 @@
   scoped local edits and running `./scripts/check.sh`.
 - Each of these needs explicit approval every time:
   - creating a remote, pushing, or publishing a release;
-  - installing the module on a device (`adb push`, `ksud module install`);
+  - installing the module or the app on a device (`adb push`, `adb install`,
+    `ksud module install`);
   - restarting the Storage Isolation server or force-stopping apps;
   - any write under `/data/adb` on a device;
   - deleting files or rewriting history.
@@ -28,15 +29,24 @@
 - Never ship Rikka code, layouts, strings, or assets, decompiled or otherwise.
 - Never commit real device configs, backups, or personal app lists. `dev/` and
   the docs use fictional data. `backups/` is git-ignored.
-- The module makes no network requests and collects no telemetry.
+- The module and the app make no network requests and collect no telemetry.
 
 ## Stack rules
-- Backend scripts (`module/bin/sirm.sh`, `customize.sh`, `action.sh`) run under
-  Android's `/system/bin/sh` (mksh). Write POSIX sh: no bash-isms, no `jq`.
-- The WebUI (`module/webroot/`) is plain HTML, CSS, and JS. It has no external
-  resources and no build step, and reaches the backend only through
+- Backend scripts (`module/bin/sirm.sh`, `customize.sh`, `action.sh`,
+  `service.sh`) run under Android's `/system/bin/sh` (mksh). Write POSIX sh: no
+  bash-isms, no `jq`.
+- `sirm.sh` is the only writer of the rule file. Every other part calls it and
+  never writes the file itself.
+- The native app lives under `android/`: Kotlin, Jetpack Compose and Material 3,
+  built with Gradle. `scripts/check.sh` runs `./gradlew check`.
+  - It reaches root only through the libsu RootService, and writes through the
+    bundled `sirm.sh`.
+  - It declares no `INTERNET` permission, and adds no dependency that brings one.
+- The 2.x WebUI (`module/webroot/`) is plain HTML, CSS, and JS. It has no
+  external resources and no build step, and reaches the backend only through
   `window.ksu.exec`.
-- Every release zip bumps `version` and `versionCode` in `module/module.prop`.
+- `module/module.prop` is the one version source: Gradle reads `version` and
+  `versionCode` from it. Every release bumps both.
 - Code, comments, and docs are in English.
 
 ## Workflow and artifacts
@@ -48,15 +58,18 @@
   plans cite. Skipping it loses parity with the official app.
 - Design: `design/DESIGN-DRAFT.md` (screens S1–S8, and the rules for controls,
   copy, and alignment), with the design canvas sources in `design/artifact/`.
-  Read both before changing the WebUI. Skipping them brings back patterns the
+  Read both before changing the WebUI or the app. Skipping them brings back patterns the
   owner rejected, such as divider lines, long copy, and uneven buttons.
+- Architecture: `docs/architecture/README.md` indexes the ADRs. Read the
+  matching ADR before changing the stack, the root boundary, or packaging.
+  Skipping it reopens options the owner already rejected.
 - Decisions, plans, and evidence go to the Locations listed in the profile.
   Update those files rather than keeping decisions only in conversation.
 
 ## Validation
 - Run `./scripts/check.sh` before reporting a change complete.
 - Name what it does not cover:
-  - the WebUI running on the phone;
+  - the WebUI or the app running on the phone;
   - the server's "Added package" lines in logcat;
   - mounts in `/proc/<pid>/mountinfo`.
 
