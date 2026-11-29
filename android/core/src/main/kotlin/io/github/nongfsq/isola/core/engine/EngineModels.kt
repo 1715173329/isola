@@ -292,6 +292,11 @@ public data class EngineSnapshot(
     val ruleStatuses: List<RuleStatus>,
     val observers: List<ObserverStatus>,
     val warnings: List<String>,
+    /**
+     * The `mediastore` record (engine P7, engine ADR-0008): present once the engine filters
+     * what Media Storage and Download Manager show an isolated app. Absent before P7.
+     */
+    val mediastore: Record? = null,
 ) {
     /**
      * The engine turns off at the next reboot ([EnginePending]); null when it doesn't, or
@@ -310,6 +315,7 @@ public data class EngineSnapshot(
                 reply.all("rule").map(RuleStatus::from),
                 reply.all("observer").map(ObserverStatus::from),
                 reply.all("warning").mapNotNull { it["message"] },
+                reply.first("mediastore"),
             )
     }
 }
