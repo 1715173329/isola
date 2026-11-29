@@ -92,7 +92,12 @@ reinstall the 2.1 zip and uninstall the APK.
 7. Release keystore custody (NA4.b); push and tag 3.0.0 (NA6).
 
 ## Engine coupling
-- Code only to CONTROL-API api=1. An api gap goes to the coordinator for the engine
+- Code only to CONTROL-API api=1.
+- Engine health checks (R6b soak checks, 2.1 docs, the NA3.c diagnostics and health view,
+  evidence templates) match `gives up|not isolated|could not isolate|starting unisolated|timed out`,
+  per the engine's `docs/architecture/LOG-EVENTS.md` (stable texts, kept byte for byte).
+  Roadmap S7. The R6 evidence used the narrower grep, so rerun it once with the wide one
+  at the next Pixel check. An api gap goes to the coordinator for the engine
   centre, never into `~/Github/isola-engine`.
 - Engine P7, P8 and P9 (after its Rust R4) add the `mediastore` record, export
   notifications and the monitor command. Each becomes a native follow-up (E-P7, E-P8,
