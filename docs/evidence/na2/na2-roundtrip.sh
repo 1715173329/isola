@@ -188,7 +188,7 @@ say "pre_engine_rule_for_app=$(asu "$isolad rules" | grep -c "pkg=$pkg" || true)
 say "pre_engine_version=$(asu "$isolad version" | head -1 | tr -d '\r')"
 say "pre_engine_record=$(asu "$isolad status" | grep '^engine ' | tr -d '\r')"
 say "pre_engine_files=$(asu 'ls /data/adb/modules/isola_engine' | tr '\r\n' '  ')"
-log_from=$(a shell date '+%m-%d %H:%M:%S.000' | tr -d '\r')
+log_from=$(a shell date +%s | tr -d '\r').000 # logcat -T accepts seconds.millis
 asu "cat $rules" >"$out/before.json"
 
 a install -r "$apk" | tee -a "$log"
@@ -275,7 +275,7 @@ a shell am instrument -w -e notClass "$timing" "$runner" 2>&1 | tr -d '\r' | tai
 say "## E. root timings (target: under 5 ms per read, ADR-0002 Amendment 1)"
 a shell am instrument -w -e class "$timing" "$runner" 2>&1 | tr -d '\r' | tail -6 | tee -a "$log"
 # Read only; logcat is never cleared. Per-call lines from A-B, then the test's summaries.
-a logcat -d -T "$log_from" -s IsolaTiming:* 2>/dev/null | tr -d '\r' >"$out/timing.log" || true
+a logcat -d -T "$log_from" -s IsolaTiming 2>/dev/null | tr -d '\r' >"$out/timing.log" || true
 say "E_calls=$(grep -c ' app_us=' "$out/timing.log" || true)"
 grep -E ' (readState|commit|reload|engine\.[a-z]+) app_us=' "$out/timing.log" | head -30 | tee -a "$log" || true
 grep 'summary ' "$out/timing.log" | tee -a "$log" || true
