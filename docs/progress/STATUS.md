@@ -1,5 +1,8 @@
 # Progress
 
+## 2026-11-29 — engine P6 on the Pixel: steps 0.4–5.5 done, soak running (roadmap R5)
+- The Pixel runs Isola Engine v0.1.0 in place of Storage Isolation (its module is disabled, not removed): 18/18 rules active and isolated, ADR-0007 checks 1–6 pass. The 2–3 day soak is with the owner. Evidence: engine `docs/evidence/P6-2026-11-29.md`. Next: R6 (Isola's WebUI with the engine on the Pixel), then 2.1 after the soak.
+
 ## 2026-11-29 — R3 done: what starts Storage Isolation's server at boot
 - Read-only observation on the Pixel (owner-approved): the `zygisk-storage-isolation` module starts it, so P6 step 2.1 (disable the module) also covers step 2.2. Evidence: `docs/evidence/R3-si-boot-starter-2026-11-29.md`. Owner also decided P6 open point 1: a session runs the phone steps and asks the owner before each. Next: R5 (P6 on the Pixel).
 
