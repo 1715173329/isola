@@ -1,12 +1,12 @@
 #!/system/bin/sh
 # NA1.a AVD check: one `sirm.sh commit` run under Android's mksh, as root, against a
-# temporary tree. SIRM_TEST_ROOT keeps every path under /data/local/tmp/na1a; nothing
+# temporary tree. SIRM_TEST_ROOT keeps every path under /data/local/tmp/na1a-sirm; nothing
 # under /data/adb is read or written. Fictional data only.
 # Host side:
-#   adb -s emulator-5554 push module/bin/sirm.sh docs/evidence/na1a-sirm-commit-2026-11-29.sh /data/local/tmp/na1a/
-#   adb -s emulator-5554 shell su -c 'sh /data/local/tmp/na1a/na1a-sirm-commit-2026-11-29.sh'
-#   adb -s emulator-5554 shell su -c 'rm -rf /data/local/tmp/na1a'
-D=/data/local/tmp/na1a
+#   adb -s emulator-5554 push module/bin/sirm.sh docs/evidence/na1a-sirm-commit-2026-11-29.sh /data/local/tmp/na1a-sirm/
+#   adb -s emulator-5554 shell su -c 'sh /data/local/tmp/na1a-sirm/na1a-sirm-commit-2026-11-29.sh'
+#   adb -s emulator-5554 shell su -c 'rm -rf /data/local/tmp/na1a-sirm'
+D=/data/local/tmp/na1a-sirm
 R=$D/root
 SI=$R/data/adb/storage-isolation
 CFG=$SI/configuration.json
@@ -43,7 +43,13 @@ echo "file unchanged: $(res cmp -s "$CFG" "$D/commit.out")"
 echo "== 3 stage-begin, stage-append, apply"
 reset
 sirm stage-begin >/dev/null
-for c in $(base64 -w 0 "$D/new.json" | fold -w 60); do sirm stage-append "$c" >/dev/null; done
+# 60-character chunks (toybox has no fold)
+b=$(base64 -w 0 "$D/new.json")
+i=1
+while c=$(printf '%s' "$b" | cut -c "$i-$((i + 59))"); [ -n "$c" ]; do
+  sirm stage-append "$c" >/dev/null
+  i=$((i + 60))
+done
 sirm apply "$(sha "$CFG")" "$(len "$D/new.json")"; echo "exit=$?"
 echo "same file as commit: $(res cmp -s "$CFG" "$D/commit.out")"
 

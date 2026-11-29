@@ -74,17 +74,48 @@ with `SIRM_SH=/bin/sh`, which is macOS bash 3.2 in sh mode.
 ## AVD run
 Script: [`na1a-sirm-commit-2026-11-29.sh`](na1a-sirm-commit-2026-11-29.sh).
 
-- It runs as root under Android's mksh, with `SIRM_TEST_ROOT=/data/local/tmp/na1a/root`.
-- It covers: one `commit`; a stale SHA; stage, append and apply compared with
-  `commit`; and 20 timed `commit` runs.
-- Nothing under `/data/adb`.
+**Setup**
+- AVD `emulator-5554`: `google/sdk_gphone64_arm64/emu64a:16/BE4B.251210.005`,
+  userdebug, API 36, Magisk root. `/system/bin/sh` is `@(#)MIRBSD KSH R59 2020/10/31
+  Android`.
+- The whole sitting ran in one host bash process holding the engine project's
+  `emu_lock emulator-5554`. The Isola control centre cleared it.
+- `sirm.sh` and the script were pushed to `/data/local/tmp/na1a-sirm/`, and run as
+  root with `SIRM_TEST_ROOT=/data/local/tmp/na1a-sirm/root`.
+- The fixture starts as `root:root 600 u:object_r:adb_data_file:s0`, with fictional
+  rules.
+- No install, no reboot, no server restart, and nothing written under `/data/adb`.
 
-**Status: waiting.** The AVD all-clear was asked of the Isola control centre on
-2026-11-29, and no answer had come when this was committed.
+**Runs.** There were two sittings, 2026-11-29 11:13 and 11:14. In the first one the
+parity step failed before it reached `sirm.sh`, because toybox has no `fold`. The
+script now cuts the chunks with `cut -c`. The second sitting:
+
+| # | Case | Result |
+|---|---|---|
+| 1 | `commit <sha> <bytes> < new.json`, which ends in a newline | `BACKUP=…/backups/configuration-…json`, `NEW_SHA=ad2bb758…`, `OK=1`, exit 0. The file is `-rw------- root root u:object_r:adb_data_file:s0` and equals the input byte for byte, newline included. The backup equals the old file, and no temp file is left. PASS |
+| 2 | `commit 000…0 …` (stale SHA) | `CONFLICT=1`, then `ERROR=configuration.json changed on disk…`, exit 1. The file is unchanged. PASS |
+| 3 | The same start with `stage-begin`, 60-character `stage-append` chunks, and `apply` | `BACKUP=`, the same `NEW_SHA=ad2bb758…`, `OK=1`. The file is byte-identical to the result of `commit`. PASS |
+| 4 | 20 `commit` runs, alternating two files, each with the current SHA | min 81 ms, median 96 ms, p95 109 ms, max 113 ms. The first sitting gave 82, 91, 110 and 110 |
+
+The cost is measured in a root shell that is already running. It covers one `sh
+sirm.sh commit` process plus one `wc` in the timing loop, and no `su`. ADR-0001
+says to revisit at 100 ms p95 on the **Pixel**. The AVD is an emulator, so it doesn't
+decide that, but it is close. Each commit runs `sync` twice, `sha256sum` twice, `ls
+-Z`, `cp` three times, `chcon`, and the backup prune. P1 (NA1.d) measures `commit` on
+the Pixel, and that is where it gets decided.
+
+**Cleanup.** These checks ran inside the locked process before it released the lock,
+and both sittings gave the same result:
+1. `/data/local/tmp/na1a-sirm` is gone ("No such file or directory").
+2. There's no `sirm.sh` anywhere under `/data/local/tmp`.
+3. `sys.boot_completed` is 1.
+4. The `pm list packages` hash is unchanged, `/data/adb/modules` is unchanged
+   (`isola_engine`, `storage_isolation_rule_manager`), and `find /data/adb -newer
+   <marker>` found nothing.
 
 ## Not checked
-- `sirm.sh` under mksh: the host has none. The AVD run above covers this once it
-  happens.
+- `sirm.sh` under mksh beyond `commit`, `stage-begin`, `stage-append` and `apply`.
+  The host has no mksh, so the rest of the suite ran under dash only.
 - The engine backend, and the commands that need Android tools (`status`, `apps`,
   `dirs`, `mounts`, `force-stop`, the watcher). They are unchanged here, and the
   last device check was `engine-control-api-2026-11-28.md`.
