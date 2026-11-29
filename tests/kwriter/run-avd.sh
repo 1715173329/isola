@@ -45,6 +45,7 @@ printf ' {"packages":[],"mount_dirs_templates":[]}' > "$FX/lead-space.json"
 printf '{"packages":[],"mount_dirs_templates":[]},' > "$FX/trailing-comma.json"
 printf '{"packages":[],"mount_dirs_templates":[]}\f' > "$FX/formfeed.json"
 printf '{"mount_dirs_templates":[]}' > "$FX/no-packages.json"
+printf '{"packages":[]}\n' > "$FX/no-templates.json"
 cp "$REPO/dev/sample-configuration.json" "$FX/"
 cp "$REPO/android/core/src/test/resources/rulefiles/"{pretty-2space,pretty-crlf-tabs,escapes}.json "$FX/"
 

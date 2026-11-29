@@ -213,7 +213,8 @@ run_case shape_leading_space base =cfg =len lead-space.json
 run_case shape_trailing_comma base =cfg =len trailing-comma.json
 run_case shape_formfeed base =cfg =len formfeed.json
 run_case shape_no_packages base =cfg =len no-packages.json
-run_case shape_no_templates base =cfg =len escapes.json
+run_case shape_no_templates base =cfg =len no-templates.json
+run_case shape_escapes_leading_space base =cfg =len escapes.json
 # failures
 run_case fail_temp_write fail_tmp =cfg =len new-nl.json
 run_case fail_rename fail_rename =cfg =len new-nl.json
