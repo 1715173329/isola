@@ -7,6 +7,25 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The one version source (ADR-0003): `version` and `versionCode` in module/module.prop.
+// `version=v3.0.0` gives versionName "3.0.0"; versionCode is copied as is.
+val moduleProp: Map<String, String> =
+    providers
+        .fileContents(layout.projectDirectory.file("../../module/module.prop"))
+        .asText
+        .get()
+        .lines()
+        .mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 } }
+        .associate { (key, value) -> key.trim() to value.trim() }
+val moduleVersionName: String =
+    moduleProp["version"]
+        ?.removePrefix("v")
+        ?.takeIf { Regex("""\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?""").matches(it) }
+        ?: throw GradleException("module/module.prop: version must look like v1.2.3 or v1.2.3-rc1")
+val moduleVersionCode: Int =
+    moduleProp["versionCode"]?.toIntOrNull()?.takeIf { it > 0 }
+        ?: throw GradleException("module/module.prop: versionCode must be a positive integer")
+
 android {
     namespace = "io.github.nongfsq.isola"
     // Compose 1.13 (BOM 2026.11.01) needs compile SDK 37.1 or later.
@@ -18,13 +37,12 @@ android {
     }
 
     defaultConfig {
-        // Placeholder until ADR-0003 settles the id and NA4.b reads the version
-        // from module/module.prop.
+        // The package name is fixed for good once 3.0 ships (ADR-0003).
         applicationId = "io.github.nongfsq.isola"
         minSdk = 30
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.0.0-dev"
+        versionCode = moduleVersionCode
+        versionName = moduleVersionName
     }
 
     buildTypes {
