@@ -7,7 +7,9 @@
 #   - installs, launches, force-stops and uninstalls only app.isola.probe.p1;
 #   - gets root for the probe: taps Grant on the root manager's prompt, or with P1_GRANT=db
 #     (the AVD, whose Magisk auto-denies app requests) inserts one allow row for the probe uid
-#     into Magisk's policies table (approved per sitting by the control centre);
+#     into Magisk's policies table, expiring 30 min later as a backstop, and the trap deletes it
+#     and shows the table equals its state before the insert (owner and engine centre approved,
+#     2026-11-29);
 #   - writes only the app's own files and /data/local/tmp/isola-p1, which it removes;
 #   - at the end deletes the probe uid's row from Magisk's policies table and checks it is gone
 #     (the one /data/adb write the engine centre allowed, for that uid only).
@@ -30,31 +32,48 @@ say() { echo "$*" | tee -a "$log"; }
 
 # shellcheck source=/dev/null
 . "$HOME/Github/isola-engine/scripts/lib/emu-lock.sh"
-EMU_LOCK_COMMAND="isola P1 probe ($pkg)" emu_lock "$serial" 3600
+EMU_LOCK_COMMAND="isola P1 probe ($pkg, $flavor)" emu_lock "$serial" "${P1_LOCK_WAIT:-14400}"
 
 uid=
+policies_before=
+inserted=
 cleanup() {
   set +e
   say "## cleanup"
   [ -z "$uid" ] && uid=$(a shell pm list packages -U "$pkg" 2>/dev/null | sed -n "s/^package:$pkg uid://p" | tr -d '\r')
   a shell am force-stop "$pkg" >/dev/null 2>&1
   asu "rm -rf /data/local/tmp/isola-p1" >/dev/null 2>&1
-  a uninstall "$pkg" 2>&1 | tee -a "$log"
-  sleep 1
   if [ -n "$uid" ]; then
     asu "magisk --sqlite \"DELETE FROM policies WHERE uid=$uid\"" 2>&1 | tee -a "$log"
-    say "policy_rows_for_uid_$uid=$(asu 'magisk --sqlite "SELECT uid FROM policies"' | grep -c "uid=$uid" || true)"
   fi
+  if [ -n "$inserted" ]; then
+    local after
+    after=$(asu 'magisk --sqlite "SELECT * FROM policies"' | tr -d '\r')
+    say "policies_after=[$after]"
+    if [ "$after" = "$policies_before" ]; then say "policies_match_before=yes"; else say "policies_match_before=NO"; fi
+  fi
+  a uninstall "$pkg" 2>&1 | tee -a "$log"
+  sleep 1
   # The engine centre's four release checks, inside the lock, before it is released.
   say "check1_pm_list_probe=[$(a shell pm list packages | grep probe.p1 | tr -d '\r' || true)]"
   say "check2_policies=[$(asu 'magisk --sqlite "SELECT * FROM policies"' | tr '\r\n' '  ')] probe_uid=$uid"
-  say "check3_tmp_sirm=[$(asu 'ls -a /data/local/tmp' | grep -iE 'sirm|isola' | tr '\r\n' '  ' || true)]"
+  say "check3_tmp_sirm=[$(asu 'ls -a /data/local/tmp' | grep -iE 'sirm|isola-p1' | tr '\r\n' '  ' || true)]"
   say "check4_boot_completed=$(a shell getprop sys.boot_completed | tr -d '\r')"
   say "post_root_procs=$(a shell ps -A -o NAME | grep -c isola_p1_root || true)"
   say "post_modules=$(asu 'ls /data/adb/modules' | tr '\r\n' '  ')"
   _emu_unlock
 }
 trap cleanup EXIT
+
+app_pid() { # waits up to 15 s for the probe's process
+  local p
+  for _ in $(seq 1 150); do
+    p=$(a shell pidof "$pkg" | tr -d '\r' || true)
+    [ -n "$p" ] && { echo "$p"; return 0; }
+    sleep 0.1
+  done
+  return 1
+}
 
 wait_done() { # pid
   for _ in $(seq 1 600); do
@@ -70,7 +89,7 @@ launch() { # mode
   sleep 1.5
   a shell am start -W -n "$act" --es mode "$1" | grep -E 'TotalTime|WaitTime' | tr -d '\r' | tr '\n' ' ' | tee -a "$log" || true
   echo | tee -a "$log"
-  pid=$(a shell pidof "$pkg" | tr -d "\r" || true)
+  pid=$(app_pid || true)
   wait_done "$pid" || true
   a logcat -d --pid="$pid" -s P1:V | grep -E 'COLD|FIRST_CALL|RESULT|SAMPLE|ISOLAD|FAIL|DONE' | sed 's/^.* P1 *: //' | tee -a "$log" || true
 }
@@ -103,8 +122,13 @@ a install -r "$apk" | tee -a "$log"
 uid=$(a shell pm list packages -U "$pkg" | sed -n "s/^package:$pkg uid://p" | tr -d '\r')
 say "probe_uid=$uid"
 if [ "${P1_GRANT:-ui}" = db ]; then
-  asu "magisk --sqlite \"INSERT INTO policies (uid,policy,until,logging,notification) VALUES($uid,2,0,0,0)\"" 2>&1 | tee -a "$log"
-  say "granted_by=db policies=$(asu 'magisk --sqlite "SELECT uid,policy,until FROM policies"' | tr '\r\n' '  ')"
+  case "$uid" in '' | *[!0-9]*) say "bad uid '$uid'; not granting"; exit 1 ;; esac
+  policies_before=$(asu 'magisk --sqlite "SELECT * FROM policies"' | tr -d '\r')
+  say "policies_before=[$policies_before]"
+  until_s=$(( $(a shell date +%s | tr -d '\r') + 1800 ))
+  inserted=1
+  asu "magisk --sqlite \"INSERT INTO policies (uid,policy,until,logging,notification) VALUES($uid,2,$until_s,0,0)\"" 2>&1 | tee -a "$log"
+  say "granted_by=db until=$until_s policies_now=[$(asu 'magisk --sqlite "SELECT * FROM policies"' | tr '\r\n' '  ')]"
 fi
 
 say "## grant run (numbers include the prompt; discarded)"
@@ -120,9 +144,11 @@ if [ "$runs" = 0 ]; then
   exit 0
 fi
 [ "${P1_GRANT:-ui}" = db ] || grant
-pid=$(a shell pidof "$pkg" | tr -d "\r" || true)
+pid=$(app_pid || true)
 wait_done "$pid" || true
-a logcat -d --pid="$pid" -s P1:V | grep -E 'COLD|FAIL|DONE' | sed 's/^.* P1 *: //' | tee -a "$log" || true
+first=$(a logcat -d --pid="$pid" -s P1:V | grep -E 'COLD|FAIL|DONE' | sed 's/^.* P1 *: //' || true)
+say "$first"
+case "$first" in *"COLD "*) ;; *) say "root not granted (su still rejected?); stopping as agreed"; exit 1 ;; esac
 
 for i in $(seq 1 "$runs"); do
   say "## cold run $i"

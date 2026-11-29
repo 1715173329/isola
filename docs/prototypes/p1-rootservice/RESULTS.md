@@ -1,7 +1,8 @@
 # Probe P1: root service start and call costs
 
-Status: **blocked** on the AVD. No timing numbers yet: Magisk on `emulator-5554`
-refuses root to every app without a prompt (see Blocker). Date: 2026-11-29. Task:
+Status: **informative** on the AVD (Magisk). Both root paths fit ADR-0001's targets
+with wide margins; see Conclusion. Not yet run on the Pixel or under KernelSU Next.
+Date: 2026-11-29. Task:
 NA1.d in `docs/plans/native-app-plan.md`. Decision owner: ADR-0001 (root boundary),
 via the control centre.
 
@@ -124,18 +125,23 @@ before and after every sitting. Raw logs stay local in `runs/` (the repo ignores
 | 2 | 17:29 | same | "grant: no prompt found" after 20 s | same |
 | 3 | 17:33 | `hand` | Script bug: the device `date` call was quoted wrong | same |
 | 4 | 17:40 | `hand`, diagnostic (`runs=0`) | `Magisk: su: request rejected (10226)` at the first `su`. No prompt UI. The probe logged `root shell closed` | same |
+| 5 | 18:13 | `hand`, `P1_GRANT=db` | Script bug: `am start` without `-W` returned before the process existed, so `pidof` was empty and the run stopped. Root was not the problem | policies matched the before state, plus the four checks |
+| 6 | 18:15 | `hand`, `P1_GRANT=db` | **Measured**: 15 cold launches and one full run. Host load average 5.5 → 10.2 | policies `[]` → row for uid 10227 → `[]` (matches before); APK gone; `/data/local/tmp` clean; boot_completed = 1 |
+| 7 | 18:16 | `libsu`, `P1_GRANT=db` | **Measured**: 15 cold launches and one full run. Host load average 6.1 → 7.2 | policies `[]` → row for uid 10228 → `[]` (matches before); APK gone; `/data/local/tmp` clean; boot_completed = 1 |
 
 - The host load average was 2–3 for sittings 1–2 and about 121 for sittings 3–4,
   while the engine centre's runs were busy. Record it next to any future numbers.
 - `dev.isola.probe.p1` was never installed. Sittings 1–2 already used
   `app.isola.probe.p1`.
+- In sittings 5–7, check 3 matched only `sirm` or `isola-p1`. `/data/local/tmp`
+  also holds `isola-stderr`, which belongs to the engine's `emu-check.sh`.
 - Sittings 1–4 predate the explicit `check3`. The probe never got root in any of
   them, so it could not have extracted `sirm.sh` into `/data/local/tmp`; its copy
   lives in the app's own files directory. Later sittings print all four checks.
 - **Protocol slip.** One read-only `adb -s emulator-5554 shell date` ran outside the
   lock at 17:33 UTC, between engine runs. It was reported to the control centre.
 
-## Blocker
+## Blocker (resolved by a temporary policy row)
 
 Magisk's daemon on this AVD denies every app's su request at once, without a prompt.
 Read-only checks inside the lock:
@@ -147,29 +153,100 @@ Read-only checks inside the lock:
 - `adb shell su` works (shell uid).
 
 The likeliest cause: magiskd doesn't recognise the installed app as its manager, so
-it can't show a prompt and denies. Repairing that changes the Magisk setup, which is
-outside this task.
+it can't show a prompt and denies. Repairing that would change the Magisk setup, which
+is outside this task. It is not investigated further.
 
-The narrowest unblock is one `INSERT INTO policies` allow row for the probe uid,
-written after install and deleted by the trap before the lock is released. That is a
-write under `/data/adb` (Magisk's database). The control centre has put it to the
-owner and the engine centre; it is **not approved yet**. `run-probe.sh` has it
-behind `P1_GRANT=db`, off by default.
+**Unblock, approved 2026-11-29.** The owner chose "允许" in the control centre, and the
+engine centre agreed. With `P1_GRANT=db`, `run-probe.sh` does this inside the locked
+sitting, after the install:
+
+1. it records `SELECT * FROM policies`;
+2. it reads the probe uid at run time;
+3. it inserts `(uid, policy=2, until=now+1800, logging=0, notification=0)`. The
+   `until` time is a backstop in case a SIGKILL skips the trap.
+
+The EXIT trap deletes that uid's row. It then shows that the table equals the before
+state, uninstalls the APK, and prints the four checks. Nothing else in Magisk was
+changed.
 
 ## Results
 
-Pending. Neither path has produced numbers yet.
+Sittings 6 (`hand`) and 7 (`libsu`), on `emulator-5554`. Times are ms.
+
+- **Cold start** is one app launch from `am force-stop`. There are 15 cold launches
+  plus the full run, so n = 16. The discarded first launch is excluded.
+- **Other measures** come from the full run.
+- **Percentiles** are nearest-rank.
+- **What it ran against.** The engine backend was running, so `sirm.sh status` took
+  the engine path. The rule file was 1609 bytes.
 
 | Measure | ADR-0001 target or trigger | hand (fallback) | libsu 6.0.0 |
 |---|---|---|---|
-| Cold start: bind to Binder, median / p90 | Off the first frame. Must fit "fully drawn with live data ≤ 1 s" | pending | pending |
-| Root process restart, shell open, median / p90 | — | pending | pending |
-| One Binder call (ping), median / p99 | "about 0.1 ms" | pending | pending |
-| `readRules()` stand-in, median | inside the 1 s fully-drawn budget | pending | pending |
-| `isolad status` through the service, median / p90 | < 20 ms (the socket trigger is ≥ 20 ms) | pending | pending |
-| `sirm.sh status` through the service, median / p90 (stand-in for `commit`) | toggle to Applied ≤ 600 ms; `commit` revisit trigger > 100 ms p95 on the Pixel | pending | pending |
-| Persistent shell: `sirm.sh status` | the ADR fallback | pending | pending |
-| `su -c sirm.sh status` | the 2.x baseline: 53–54 ms, host quiet | pending | pending |
+| **Cold start**: Application.onCreate to Binder in hand, median / p90 / max | Off the first frame. Must fit "fully drawn with live data ≤ 1 s" | **167 / 190 / 198** | **192 / 258 / 323** |
+| … of which the `su` shell is ready | — | 12 / 17 | 12 / 17 |
+| … of which root process launch to Binder | — | 151 / 177 | 160 / 231 |
+| … of which, root side, `app_process` to a system Context | — | 47 / 50 | n/a |
+| Process start to Binder, median / p90 | — | 177 / 195 | 199 / 268 |
+| `am start -W` TotalTime (TextView activity, for scale), median / p90 | first content ≤ 500 ms | 131 / 156 | 130 / 164 |
+| Root process restart with the shell open, median / p90 | — | 117 / 143 | 114 / 152 |
+| First Binder call after connect, median / p90 | — | 0.2 / 0.9 | 0.2 / 0.5 |
+| **One Binder call** (ping, n = 1000), median / p99 | "about 0.1 ms" | **0.083 / 0.166** | **0.086 / 0.216** |
+| Binder 2 KB / 64 KB / 512 KB reply, median | — | 0.090 / 0.135 / 0.399 | 0.089 / 0.140 / 0.440 |
+| `readRules()` stand-in (java.io read plus sha256, 1609 B), median / p99 | inside the 1 s fully-drawn budget | 0.128 / 0.336 | 0.121 / 0.610 |
+| Spawn floor: `/system/bin/true` from the service, median / p90 | — | 2.7 / 3.1 | 2.8 / 3.0 |
+| **`isolad status`** through the service, median / p90 / p99 | < 20 ms (the socket trigger is ≥ 20 ms) | **2.4 / 3.0 / 3.8** | **2.5 / 2.8 / 3.5** |
+| `isolad version` through the service, median | — | 2.4 | 2.3 |
+| **`sirm.sh status`** through the service, median / p90 / p99 (stand-in for `commit`) | toggle to Applied ≤ 600 ms; `commit` revisit trigger > 100 ms p95 on the Pixel | **48.2 / 51.7 / 59.4** | **50.9 / 55.3 / 57.1** |
+| Persistent shell: `true` / `isolad status` / `sirm.sh status`, median | the ADR fallback | 0.09 / 2.3 / 48.9 | 0.26 / 2.6 / 49.8 |
+| `su -c true` / `su -c sh sirm.sh status`, median | the 2.x cost model. Baseline: 53–54 ms for `status`, host quiet | 5.0 / 53.4 | 4.7 / 52.6 |
+
+`isolad status` returned `rc=0`, 7 lines, ending in `end`, so the reply is complete
+per CONTROL-API api=1.
+
+## Conclusion
+
+On the AVD, with Magisk:
+
+- **Supported: root startup fits.**
+  - A cold root process is ready about 170–190 ms (median) after Application.onCreate,
+    with p90 ≤ 260 ms. That is about 40–60 ms after the first frame of a trivial
+    activity.
+  - The ADR starts root off the critical path and renders the cached snapshot first,
+    so the first frame doesn't depend on it.
+  - It leaves about 750 ms of the "fully drawn with live data ≤ 1 s" budget for
+    PackageManager, `readRules()` (0.13 ms) and `engine status` (2.5 ms).
+- **Supported: Binder calls cost what the ADR assumed.** A ping is about 0.085 ms, and
+  a 64 KB reply about 0.14 ms. Batching calls doesn't matter at this size.
+- **Supported: the `isolad` CLI is cheap.** It takes 2.3–2.5 ms per call, about 8× under
+  the 20 ms socket trigger. Talking to `isolad.sock` directly isn't needed. The cost is
+  almost all process spawn (the floor is 2.7 ms).
+- **Supported: the `sirm.sh` cost is the `sh` script, not the transport.** `status`
+  takes 48–51 ms through the service, the persistent shell, or `su -c`.
+  - A persistent root saves only about 5 ms per call over `su -c` (`su -c true` is
+    5 ms; the persistent shell's `true` is 0.1–0.3 ms).
+  - The native app gains by doing fewer calls (one `commit` instead of six) and by
+    in-process reads (0.13 ms against the 2.x `read` at 17 ms), not by making each
+    `sh` call faster.
+  - One `sh` call of about 50 ms fits the 600 ms toggle budget. Whether `commit` stays
+    under the 100 ms p95 trigger depends on its own work. Measure it in NA2.
+- **Supported: libsu and the hand-rolled path cost the same within noise** for calls,
+  restart and spawns. libsu's cold-start tail is longer (p90 258 vs 190 ms, max 323 ms
+  in one launch), and its shell round trip is 0.26 against 0.09 ms. Neither matters
+  for the ADR's targets.
+  - This doesn't argue against libsu, which the ADR picks for its maintenance,
+    `linkToDeath` and multi-manager support.
+  - The hand path shows the fallback is viable, if libsu ever fails under a root
+    manager.
+- **Unresolved.**
+  - Everything on the Pixel: KernelSU Next with NeoZygisk, the real CPU, and a daily
+    phone's package count.
+  - `sirm.sh commit`'s real cost, and the engine reload inside a toggle.
+  - Compose and the snapshot cache in the first-frame path.
+  - The host was lightly loaded (load average 5–10). Earlier engine runs reached about
+    121, and the numbers would rise under that.
+- **Not tested.** Security of the hand path's broadcast handoff (token-checked only),
+  reliability over long sessions, and root-manager prompts other than this AVD's
+  Magisk.
 
 ## Fidelity ledger
 
@@ -182,8 +259,16 @@ Pending. Neither path has produced numbers yet.
 
 ## Disposition
 
-**Retain as evidence**, owned by NA1.d. Not production code. Once the unblock is
-approved, run one sitting per flavor and fill in Results. Then hand off to the
-control centre for ADR-0001 and ADR-0002, and for NA2's `:root` design. The Pixel
-run (read-only calls) waits for the owner's go, and it can't use `P1_GRANT=db`:
-under KernelSU Next the grant is the owner's own tap.
+**Retain as evidence**, owned by NA1.d. Not production code: NA2 builds `:root` from
+ADR-0001 and the libsu RootService, not from this probe.
+
+Hand-off to the control centre:
+
+- ADR-0001 and ADR-0002 can record P1 as **answered on the AVD**: RootService
+  start, Binder and `isolad` costs fit the targets, and the socket trigger is not hit.
+- ADR-0001's Pending Evidence still has the Pixel run open. It waits for the owner's
+  go and uses read-only calls only. It can't use `P1_GRANT=db`: under KernelSU Next,
+  the grant is the owner's own tap on the manager's prompt, and the `grant()` UI step
+  would need to match that manager's button.
+- NA2 should time `sirm.sh commit` through the service on the AVD, against the
+  100 ms p95 trigger.
