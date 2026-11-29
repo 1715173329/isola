@@ -149,7 +149,7 @@ say "pre_boot_completed=$(a shell getprop sys.boot_completed | tr -d '\r')"
 say "pre_modules=$(asu 'ls /data/adb/modules' | tr '\r\n' '  ')"
 say "pre_app_installed=$(a shell pm list packages "$pkg" | grep -c "$pkg" || true)"
 [ "$(a shell pm list packages "$pkg" | grep -c "$pkg" || true)" = 0 ] || { say "STOP: $pkg is already installed"; exit 1; }
-say "pre_sirm_has_commit=$(asu "grep -c '^  commit)' $sirm" | tr -d '\r')"
+say "pre_sirm_has_commit=$(asu "grep -c \"^  commit)\" $sirm" | tr -d '\r')"
 pre_exists=$(asu "[ -f $rules ] && echo 1 || echo 0" | tr -d '\r')
 say "pre_rule_exists=$pre_exists pre_rule_sha=$(sha_dev) pre_rules_line=$(rules_line)"
 backup_names >"$out/backups-start.txt"
@@ -178,7 +178,7 @@ for _ in $(seq 1 30); do # the engine re-reads a changed file by itself
   sleep 0.5
 done
 say "seed_rules_line=$seed_line"
-case "$(asu "stat -c '%U:%G %a' $rules" | tr -d '\r')" in "root:root 600") ;; *) say "STOP: seeded file owner or mode is wrong"; exit 1 ;; esac
+case "$(asu "stat -c %U:%G:%a $rules" | tr -d '\r')" in "root:root:600") ;; *) say "STOP: seeded file owner or mode is wrong"; exit 1 ;; esac
 [ "$(sha_dev)" = "$seed_sha" ] || { say "STOP: the seeded file is not the fixture"; exit 1; }
 case "$seed_line" in *" state=ok "*" total=4 enabled=3 "*) ;; *) say "STOP: isolad does not show rules state=ok total=4 enabled=3"; exit 1 ;; esac
 sha_before=$(sha_dev)
