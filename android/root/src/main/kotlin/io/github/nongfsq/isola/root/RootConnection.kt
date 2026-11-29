@@ -6,14 +6,16 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.RemoteException
+import android.util.Log
 import com.topjohnwu.superuser.NoShellException
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ipc.RootService
 import io.github.nongfsq.isola.core.root.EngineCommand
 import io.github.nongfsq.isola.core.root.ExecOutput
 import io.github.nongfsq.isola.core.root.RootGateway
+import io.github.nongfsq.isola.core.root.RootRead
 import io.github.nongfsq.isola.core.root.RootUnavailableException
-import io.github.nongfsq.isola.core.root.RulesRead
+import io.github.nongfsq.isola.core.sirm.CommitOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,8 +112,16 @@ class RootConnection(
         }
     }
 
-    /** Waits for the service, then runs [block] on it; see the class comment for the failures. */
-    private suspend fun <T> call(block: (IIsolaRoot) -> T): T =
+    /**
+     * Waits for the service, then runs [block] on it; see the class comment for the failures.
+     * Each call's time, in this process and in the root process, goes to logcat under
+     * [TIMING_TAG] (the AVD sitting measures the read target from it).
+     */
+    private suspend fun <T> call(
+        name: String,
+        rootMicros: (T) -> Long,
+        block: (IIsolaRoot) -> T,
+    ): T =
         withContext(Dispatchers.IO) {
             start()
             val settled = withTimeoutOrNull(CONNECT_TIMEOUT) { state.first { it !is RootState.Connecting } }
@@ -122,40 +132,42 @@ class RootConnection(
                         RootUnavailableException.Reason.FAILED,
                         "the root service is not connected",
                     )
+            val started = System.nanoTime()
             try {
-                block(bound)
+                block(bound).also { logTiming(name, (System.nanoTime() - started) / NANOS_PER_MICRO, rootMicros(it)) }
             } catch (e: RemoteException) {
                 // The service died mid-call. Whatever it was doing, the caller re-reads before trusting state.
                 throw RootUnavailableException(RootUnavailableException.Reason.FAILED, "the root service died", e)
             }
         }
 
-    override suspend fun readRules(): RulesRead =
-        call { root ->
-            val blob = root.readRules()
-            if (!blob.exists) {
-                RulesRead.MISSING
-            } else {
-                RulesRead(true, blob.bytes ?: ByteArray(0), blob.sha256 ?: RulesRead.NO_FILE_SHA, blob.error)
-            }
-        }
+    private fun logTiming(
+        name: String,
+        appMicros: Long,
+        rootMicros: Long,
+    ) {
+        Log.d(TIMING_TAG, "$name app_us=$appMicros root_us=$rootMicros")
+    }
 
-    override suspend fun backend(): ExecOutput = call { it.backend().toOutput() }
+    override suspend fun readState(): RootRead = call("readState", { it.micros }) { it.readState().toRead() }
 
-    override suspend fun engine(command: EngineCommand): ExecOutput = call { it.engine(command.wire).toOutput() }
+    override suspend fun engine(command: EngineCommand): ExecOutput =
+        call("engine.${command.wire}", { it.micros }) { it.engine(command.wire).toOutput() }
 
     override suspend fun commit(
         expectedSha: String,
         bytes: ByteArray,
-    ): ExecOutput = call { it.commit(expectedSha, bytes).toOutput() }
+    ): CommitOutcome = call("commit", { it.micros }) { it.commit(expectedSha, bytes) }.toOutcome()
 
-    override suspend fun reload(expectedRules: Int): ExecOutput = call { it.reload(expectedRules).toOutput() }
-
-    private fun ExecResult.toOutput(): ExecOutput =
-        ExecOutput(exit, stdout ?: ByteArray(0), stderr ?: ByteArray(0), micros)
+    override suspend fun reload(expectedRules: Int): ExecOutput =
+        call("reload", { it.micros }) { it.reload(expectedRules).toOutput() }
 
     companion object {
+        /** Logcat tag of the per-call timings: `<call> app_us=<n> root_us=<n>`. */
+        const val TIMING_TAG: String = "IsolaTiming"
+
         private const val CONNECT_TIMEOUT = 20_000L
+        private const val NANOS_PER_MICRO = 1_000L
         private const val MILLIS = 1_000L
         private const val SHELL_TIMEOUT_SECONDS = 20L
 
@@ -171,5 +183,3 @@ class RootConnection(
         }
     }
 }
-
-private fun ExecResult.toOutput(): ExecOutput = ExecOutput(exit, stdout ?: ByteArray(0), stderr ?: ByteArray(0), micros)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # NA2 round trip on the AVD: the slice's APK toggles one rule end to end, then every trace
-# is removed. Usage: na2-roundtrip.sh <adb serial> <output dir outside the repo>
+# is removed. Usage: na2-roundtrip.sh emulator-5556 <output dir outside the repo>
+# Only emulator-5556 (isola_pixel8_api36_b, Magisk 31.1) is accepted; 5554 is the engine's.
 #
 # Run only with the control centre's OK for this exact plan (AGENTS.md, Authority). The
 # whole sitting is one bash process inside the Isola Engine's emulator lock, and every adb
@@ -13,14 +14,17 @@
 #   - flips it off and taps Undo, and checks the file is the "on" file byte for byte;
 #   - restores the original file with `sirm.sh restore` from the first backup and reloads,
 #     and checks the SHA equals the one before the sitting;
-#   - runs the Compose UI tests (instrumentation, no root needed);
+#   - runs the Compose UI tests (instrumentation, no root needed), then the root timing test
+#     (readState and engine(rules), 50 runs each), and copies the sitting's IsolaTiming lines;
 #   - removes the app's copy of sirm.sh (/data/adb/storage_isolation_rule_manager/app).
-# It never reboots, takes snapshots, clears logcat, or touches modules or other apps' rules.
+# It never boots, reboots, takes snapshots, clears logcat, or touches modules, the engine's
+# probe APKs, or other apps' rules.
 # The backups the sitting makes (four) stay in the data dir unless the control centre asks
 # for them to be removed. Pulled rule files stay in the output dir, never in git.
 set -euo pipefail
-serial=${1:?usage: $0 <adb serial> <output dir>}
-out=${2:?usage: $0 <adb serial> <output dir>}
+serial=${1:?usage: $0 emulator-5556 <output dir>}
+out=${2:?usage: $0 emulator-5556 <output dir>}
+[ "$serial" = emulator-5556 ] || { echo "only emulator-5556 is allowed for Isola sittings" >&2; exit 2; }
 here=$(cd "$(dirname "$0")/../../.." && pwd)
 pkg=io.github.nongfsq.isola
 test_pkg=$pkg.test
@@ -123,6 +127,10 @@ say "pre_rule_sha=$sha_before"
 say "pre_rule_ls=$(asu "ls -lZ $rules" | tr -d '\r')"
 say "pre_backups=$(asu "ls $data/backups | wc -l" | tr -d '\r')"
 say "pre_engine_rule_for_app=$(asu "$isolad rules" | grep -c "pkg=$pkg" || true)"
+say "pre_engine_version=$(asu "$isolad version" | head -1 | tr -d '\r')"
+say "pre_engine_record=$(asu "$isolad status" | grep '^engine ' | tr -d '\r')"
+say "pre_engine_files=$(asu 'ls /data/adb/modules/isola_engine' | tr '\r\n' '  ')"
+log_from=$(a shell date '+%m-%d %H:%M:%S.000' | tr -d '\r')
 asu "cat $rules" >"$out/before.json"
 
 a install -r "$apk" | tee -a "$log"
@@ -183,12 +191,13 @@ tap "$x" "$y"
 read -r ux uy <<<"$(center text "Undo")"
 [ -n "${ux:-}" ] && tap "$ux" "$uy"
 say "B_undo_tapped=$([ -n "${ux:-}" ] && echo yes || echo no)"
-for _ in $(seq 1 50); do # both writes land (two more backups): off, then the Undo back to "on"
+for _ in $(seq 1 50); do # the off and the Undo land as two writes, or as none when they were batched
   [ "$(sha_dev)" = "$sha_on" ] && [ "$(asu "ls $data/backups | wc -l" | tr -d '\r')" -ge $((backups_a + 2)) ] && break
   sleep 0.3
 done
 sleep 2
 say "B_undo_restored_on_bytes=$([ "$(sha_dev)" = "$sha_on" ] && echo yes || echo NO) sha=$(sha_dev)"
+say "B_writes=$(($(asu "ls $data/backups | wc -l" | tr -d '\r') - backups_a))"
 say "B_pill=$(pill_seen)"
 
 say "## C. restore the original file"
@@ -201,5 +210,15 @@ say "C_backups_now=$(asu "ls $data/backups | wc -l" | tr -d '\r')"
 
 say "## D. Compose UI tests"
 a shell am force-stop "$pkg"
-a shell am instrument -w "$test_pkg/androidx.test.runner.AndroidJUnitRunner" 2>&1 | tr -d '\r' | tail -15 | tee -a "$log"
+runner=$test_pkg/androidx.test.runner.AndroidJUnitRunner
+timing=io.github.nongfsq.isola.root.RootTimingTest
+a shell am instrument -w -e notClass "$timing" "$runner" 2>&1 | tr -d '\r' | tail -15 | tee -a "$log"
+
+say "## E. root timings (target: under 5 ms per read, ADR-0002 Amendment 1)"
+a shell am instrument -w -e class "$timing" "$runner" 2>&1 | tr -d '\r' | tail -6 | tee -a "$log"
+# Read only; logcat is never cleared. Per-call lines from A-B, then the test's summaries.
+a logcat -d -T "$log_from" -s IsolaTiming:* 2>/dev/null | tr -d '\r' >"$out/timing.log" || true
+say "E_calls=$(grep -c ' app_us=' "$out/timing.log" || true)"
+grep -E ' (readState|commit|reload|engine\.[a-z]+) app_us=' "$out/timing.log" | head -30 | tee -a "$log" || true
+grep 'summary ' "$out/timing.log" | tee -a "$log" || true
 say "# done $(date -u +%FT%TZ)"

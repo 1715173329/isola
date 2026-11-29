@@ -53,7 +53,6 @@
     <string name="msg_saved_server">%1$s. Saved; applies when the server starts.</string>
     <string name="msg_saved_engine">%1$s. Saved; exports resume when the engine starts.</string>
     <string name="msg_undone">Change undone</string>
-    <string name="msg_busy">A change is still applying. Try again in a moment.</string>
     <string name="msg_conflict">Rules changed elsewhere. Nothing was overwritten.</string>
     <string name="msg_failed">Couldn’t apply: %1$s</string>
     <string name="action_undo">Undo</string>
@@ -72,6 +71,8 @@
     <string name="banner_engine_unsupported_sub">Update Isola.</string>
     <string name="banner_engine_not_responding_title">Engine not responding</string>
     <string name="banner_engine_not_responding_sub">Rules may not apply.</string>
+    <string name="banner_engine_pending_title">Engine turns off at reboot</string>
+    <string name="banner_engine_pending_sub">Isolation applies until then.</string>
     <string name="action_reload">Reload</string>
     <string name="action_start">Start</string>
 

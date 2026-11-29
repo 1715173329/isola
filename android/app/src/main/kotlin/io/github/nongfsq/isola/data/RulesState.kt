@@ -42,7 +42,10 @@ sealed interface ApplyStatus {
     /** Saved, but the backend isn't running, so nothing was loaded. */
     data object Saved : ApplyStatus
 
-    /** The write or the load failed. The user's edit is kept, and **Retry** runs it again. */
+    /**
+     * The write or the load failed. A failed write is rolled back (the switches show the file
+     * on disk again); a failed load keeps the saved file. **Retry** runs either again.
+     */
     data class NotApplied(
         val reason: String,
     ) : ApplyStatus
@@ -95,13 +98,10 @@ sealed interface RulesEvent {
 
     data object Undone : RulesEvent
 
-    /** A tap while a change is still applying. */
-    data object Busy : RulesEvent
-
     /** The commit found the file changed on disk; nothing was overwritten. */
     data object Conflict : RulesEvent
 
-    /** "Couldn't apply: <reason>", with **Retry**. */
+    /** "Couldn't apply: <reason>", with **Retry**. A failed write was rolled back first. */
     data class Failed(
         val reason: String,
     ) : RulesEvent

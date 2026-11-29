@@ -119,10 +119,6 @@ private fun feedback(
             SnackbarMessage(res.getString(R.string.msg_undone))
         }
 
-        RulesEvent.Busy -> {
-            SnackbarMessage(res.getString(R.string.msg_busy))
-        }
-
         RulesEvent.Conflict -> {
             SnackbarMessage(res.getString(R.string.msg_conflict))
         }

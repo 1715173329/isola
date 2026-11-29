@@ -142,36 +142,5 @@ Each: selection · why · rejected · revisit when.
     reply already has `NEW_SHA=`.
 - Packaging (ADR-0003) ships one `sirm.sh` in both the module zip and the APK, and
   checks that they are identical.
-- Not covered by this ADR when it was written: the AIDL interface itself, and where
-  the bundled script is copied to. NA2 settled both; see the next section.
-
-## NA2 follow-through (2026-11-29)
-
-Built in `android/root/` by the first vertical slice. These carry out decisions 1–4;
-nothing in them changes a decision above.
-
-- **The interface.** `IIsolaRoot.aidl`, version 1, with structured parcelables
-  `RulesBlob` and `ExecResult` (exit code, raw stdout and stderr bytes). Calls:
-  `readRules()`, `backend()` (`sirm.sh status`), `engine(command)`, `commit(sha, bytes)`
-  and `reload(n)` (`sirm.sh restart <n>`). Calls are only added, never changed, and
-  `VERSION` goes up with each addition (ADR-0001's `legacy`, `listDirs`, `backups`,
-  `mounts` and `manageStorageOps` come with NA3).
-- **Narrow calls, checked in the root process.** `engine` runs only `status`, `rules` or
-  `version`; anything else is refused with exit 2 and nothing runs. `commit` refuses a
-  SHA that isn't 64 lower-case hex digits or `none`. No call takes a free-form command.
-  Commits and reloads are serialised in the root process as well as in the app.
-- **Where the bundled script goes.** `/data/adb/storage_isolation_rule_manager/app/sirm.sh`,
-  inside Isola's own data dir (mode 700, root-only, sirm-contract §1). The file is mode
-  600 and only ever run as `sh <file>`. The build writes the asset's sha256 into the
-  generated `BundledSirm`; before every run the service compares the installed copy
-  with it and reinstalls it by temp file and rename when it differs. The name is not
-  part of the contract (§6).
-  - Rejected: the app's private files dir (the app uid could swap the script under the
-    root process), and passing the script with `sh -c` (no file at all, but it changes
-    `$0`, which `watch-start` uses, and moves away from the decision 2 text).
-- **The client.** `RootConnection` binds at `Application.onCreate` on a background
-  thread, turns each call into a suspend call on `Dispatchers.IO`, and maps a denied
-  root, a service that doesn't start in 20 s, or a dead service to
-  `RootUnavailableException`, which the app shows as S8b. The libsu main shell is used
-  only to start the service; the fallback to it named in decision 1 isn't built, pending
-  probe P1.
+- Not covered by this ADR: the AIDL interface itself (NA2), and where the bundled
+  script is copied to (NA2).

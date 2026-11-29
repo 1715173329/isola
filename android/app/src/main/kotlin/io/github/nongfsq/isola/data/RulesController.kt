@@ -24,12 +24,16 @@ import kotlinx.coroutines.launch
  * The one place the rule file changes (ADR-0001 data flow 4; design "Feedback"). Every
  * screen edits through [edit] and reads [state]; NA3's screens use the same calls.
  *
- * - **Optimistic.** [edit] changes [RulesState.file] in the same frame, then a pump
- *   commits it through `sirm.sh commit`, checks the backend, reloads it and verifies the
- *   load: *Applying*, then *Applied*, *Stopped* (saved, backend not running) or
- *   *Not applied* (the edit is kept; [retry] runs it again).
- * - **One write in flight** (ADR-0002 decision 4). A new edit while one applies is refused
- *   with [RulesEvent.Busy]; [undo] is never refused, and the pump picks it up.
+ * - **Optimistic** (ADR-0002 Amendment 1). [edit] changes [RulesState.file] in the same
+ *   frame, then a pump commits it (the root side's `RuleWriter`), checks the backend,
+ *   reloads it and verifies the load: *Applying*, then *Applied*, *Stopped* (saved, backend
+ *   not running) or *Not applied*.
+ * - **Batched.** The pump waits [batchMillis] before its first commit, and every edit made
+ *   while it runs joins its next commit, so quick successive toggles write once. Edits are
+ *   never refused. One write is in flight at a time (ADR-0002 decision 4).
+ * - **Rolled back.** A failed write puts the switches back to the file on disk and says why;
+ *   [retry] writes the same change again if the file on disk is still the one it failed on.
+ *   A failed load keeps the saved file, and [retry] reloads.
  * - **Conflicts** re-read the file, drop the edit and raise *Rules changed elsewhere*.
  * - **Undo** restores the previous file byte for byte, for 5 s ([UndoState]).
  * - **Cached first frame** (B11): edits on the snapshot wait in [CachedEdits].
@@ -43,6 +47,7 @@ class RulesController(
     private val scope: CoroutineScope,
     private val clock: () -> Long,
     private val appliedHoldMillis: Long = IsolaMotion.APPLIED_HOLD_MILLIS,
+    private val batchMillis: Long = BATCH_MILLIS,
 ) {
     private val calls = RootCalls(gateway)
     private val mutableState = MutableStateFlow(RulesState())
@@ -52,6 +57,9 @@ class RulesController(
     private var pump: Job? = null
     private var reading: Job? = null
     private var hold: Job? = null
+
+    /** The change a failed write rolled back, and the disk file it was made on, for [retry]. */
+    private var rolledBack: Pair<RuleFile, RuleFile>? = null
 
     val state: StateFlow<RulesState> = mutableState.asStateFlow()
     val events: SharedFlow<RulesEvent> = mutableEvents.asSharedFlow()
@@ -87,15 +95,13 @@ class RulesController(
     }
 
     /**
-     * Applies [edit] to the file the screens show. Returns false when nothing changed or the
-     * edit was refused (a change is still applying, or there are no rules to edit).
+     * Applies [edit] to the file the screens show. Returns false when nothing changed or there
+     * are no rules to edit yet.
      */
     fun edit(edit: RuleEdit): Boolean {
         val s = mutableState.value
         val before = s.file?.takeIf { s.phase == RulesPhase.Live || s.phase == RulesPhase.Cached } ?: return false
-        val busy = applying
-        if (busy) mutableEvents.tryEmit(RulesEvent.Busy)
-        val after = if (busy) before else edit.transform(before)
+        val after = edit.transform(before)
         val changed = after != before
         if (changed) record(s, before, after, edit)
         return changed
@@ -108,6 +114,7 @@ class RulesController(
         edit: RuleEdit,
     ) {
         undoState = undoState.record(before, after, edit.message, clock())
+        rolledBack = null
         if (s.phase == RulesPhase.Cached) cached.add(edit)
         mutableState.value = s.copy(file = after, changedElsewhere = false)
         val savedOnly = s.backend?.takeIf { !it.running }?.kind
@@ -128,11 +135,34 @@ class RulesController(
         if (s.live) startPump()
     }
 
-    /** **Retry** after *Not applied*: writes the kept edit again, or reloads when the file is already saved. */
+    /**
+     * **Retry** after *Not applied*: writes the rolled-back change again (only on the disk file
+     * it failed on, so nothing written elsewhere since is overwritten), or reloads when the file
+     * is already saved.
+     */
     fun retry() {
         val s = mutableState.value
         if (applying || !s.live) return
-        if (s.file != s.disk) startPump() else restartBackend()
+        val again = rolledBack
+        rolledBack = null
+        when {
+            again != null && again.second == s.disk -> {
+                mutableState.value = s.copy(file = again.first)
+                startPump()
+            }
+
+            again != null -> {
+                setApply(ApplyStatus.Idle)
+            }
+
+            s.file != s.disk -> {
+                startPump()
+            }
+
+            else -> {
+                restartBackend()
+            }
+        }
     }
 
     /** **Start** / **Reload rules**: asks the backend to load the file on disk. */
@@ -205,9 +235,10 @@ class RulesController(
         pump = scope.launch { runPump() }
     }
 
-    /** Writes [RulesState.file] until it is the file on disk (Undo can change it mid-flight). */
+    /** Writes [RulesState.file] until it is the file on disk (edits and Undo can change it mid-flight). */
     private suspend fun runPump() {
         setApply(ApplyStatus.Applying)
+        if (batchMillis > 0) delay(batchMillis)
         var status: ApplyStatus = ApplyStatus.Idle
         var target = pendingTarget()
         while (target != null) {
@@ -226,7 +257,13 @@ class RulesController(
     /** One commit, then the reload. Returns the status, or null when the pump must stop. */
     private suspend fun writeOnce(target: RuleFile): ApplyStatus? {
         val sha = mutableState.value.diskSha ?: return null
-        val outcome = guarded { calls.commit(sha, target) } ?: return null
+        val outcome =
+            try {
+                calls.commit(sha, target)
+            } catch (e: RootUnavailableException) {
+                // The root process went away mid-write: the file may or may not have changed.
+                CommitOutcome.Failed(e.message.orEmpty(), written = true)
+            }
         val saved =
             when (outcome) {
                 CommitOutcome.Conflict -> {
@@ -235,7 +272,7 @@ class RulesController(
                 }
 
                 is CommitOutcome.Failed -> {
-                    fail(outcome.reason)
+                    rollBack(target, outcome)
                     false
                 }
 
@@ -281,6 +318,33 @@ class RulesController(
     private suspend fun onConflict() {
         mutableEvents.tryEmit(RulesEvent.Conflict)
         undoState = UndoState()
+        reread(changedElsewhere = true, ApplyStatus.Idle)
+    }
+
+    /**
+     * A failed write: the switches go back to the file on disk, the reason shows with
+     * **Retry**, and Undo has nothing left to undo. When the file may have changed anyway
+     * ([CommitOutcome.Failed.written]), it is read again before anything else trusts it.
+     */
+    private suspend fun rollBack(
+        target: RuleFile,
+        failed: CommitOutcome.Failed,
+    ) {
+        undoState = UndoState()
+        val disk = mutableState.value.disk
+        mutableState.update { it.copy(file = it.disk) }
+        fail(failed.reason)
+        if (failed.written) {
+            reread(changedElsewhere = false, ApplyStatus.NotApplied(failed.reason))
+        } else if (disk != null) {
+            rolledBack = target to disk
+        }
+    }
+
+    private suspend fun reread(
+        changedElsewhere: Boolean,
+        apply: ApplyStatus,
+    ) {
         when (val read = calls.read()) {
             is LiveRead.Ok -> {
                 mutableState.update {
@@ -289,8 +353,8 @@ class RulesController(
                         disk = read.file,
                         diskSha = read.sha,
                         backend = read.backend,
-                        changedElsewhere = true,
-                        apply = ApplyStatus.Idle,
+                        changedElsewhere = changedElsewhere || it.changedElsewhere,
+                        apply = apply,
                     )
                 }
             }
@@ -332,5 +396,8 @@ class RulesController(
 
     private companion object {
         const val EVENT_BUFFER = 16
+
+        /** Long enough for a second quick tap to join the first commit; short against the Undo window. */
+        const val BATCH_MILLIS = 150L
     }
 }

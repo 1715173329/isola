@@ -22,6 +22,21 @@ public enum class EngineState(
     UNKNOWN(""),
 }
 
+/**
+ * The running `engine` record's `pending` key (CONTROL-API §3, engine 0.2.0): the engine
+ * module is turned off or removed and stops at the next reboot. **Until then it keeps
+ * isolating apps**, so Isola stays on the engine and says "turns off at reboot".
+ */
+public enum class EnginePending(
+    override val wire: String,
+) : Wire {
+    DISABLE("disable"),
+    REMOVE("remove"),
+
+    /** A value a later engine may add; still pending, as `sirm.sh` reads any value but `-`. */
+    UNKNOWN(""),
+}
+
 public enum class RulesState(
     override val wire: String,
 ) : Wire {
@@ -78,6 +93,11 @@ public data class EngineInfo(
     val reloaded: Long?,
     val generation: Long?,
     val exported: Long?,
+    /**
+     * `pending`: null when the key is absent (engines before 0.2.0) or `-`. Read it through
+     * [EngineSnapshot.pending], which also checks the version.
+     */
+    val pending: EnginePending? = null,
 ) {
     public companion object {
         public fun from(r: Record): EngineInfo =
@@ -90,6 +110,7 @@ public data class EngineInfo(
                 r.long("reloaded"),
                 r.long("generation"),
                 r.long("exported"),
+                r["pending"]?.let { wire(it, EnginePending.UNKNOWN) },
             )
     }
 }
@@ -272,6 +293,13 @@ public data class EngineSnapshot(
     val observers: List<ObserverStatus>,
     val warnings: List<String>,
 ) {
+    /**
+     * The engine turns off at the next reboot ([EnginePending]); null when it doesn't, or
+     * when the engine is older than 0.2.0, which never sends the key.
+     */
+    val pending: EnginePending?
+        get() = engine?.pending?.takeIf { EngineVersion.atLeast(version, EngineVersion.PENDING_AND_START) }
+
     public companion object {
         public fun from(reply: EngineReply.Ok): EngineSnapshot =
             EngineSnapshot(

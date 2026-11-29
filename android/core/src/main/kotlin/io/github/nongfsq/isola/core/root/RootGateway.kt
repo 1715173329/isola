@@ -1,31 +1,36 @@
 package io.github.nongfsq.isola.core.root
 
+import io.github.nongfsq.isola.core.engine.EngineReply
+import io.github.nongfsq.isola.core.engine.EngineSnapshot
+import io.github.nongfsq.isola.core.sirm.CommitOutcome
+
 /**
- * The app's view of the root process (ADR-0001 "Root service interface", ADR-0002).
+ * The app's view of the root process (ADR-0001 "Root service interface", ADR-0002 and its
+ * Amendment 1).
  *
  * `:root` implements it over the libsu RootService; tests use fakes. Every call is a
  * suspend call that never runs on the main thread. A call that cannot reach the root
- * process throws [RootUnavailableException]; anything the root side ran comes back as
- * an [ExecOutput], whatever its exit code.
+ * process throws [RootUnavailableException]; anything the root side ran comes back as a
+ * value, whatever its exit code.
+ *
+ * Reads never run `sirm.sh` (Amendment 1): [readState] is java.io plus `isolad`. Writes and
+ * reloads still go through the bundled `sirm.sh`.
  */
 public interface RootGateway {
-    /** The rule file read directly (java.io), with its sha256. No shell. */
-    public suspend fun readRules(): RulesRead
+    /** The rule file and the facts that decide the backend, in one root call. */
+    public suspend fun readState(): RootRead
 
-    /** `sirm.sh status` from the bundled script (sirm-contract §5). */
-    public suspend fun backend(): ExecOutput
-
-    /** `isolad <command>` for one read-only api=1 command (CONTROL-API). */
+    /** `isolad <command>` for one read-only api=1 command (CONTROL-API §3). */
     public suspend fun engine(command: EngineCommand): ExecOutput
 
     /**
-     * `sirm.sh commit <expectedSha> <bytes.size>` with [bytes] on stdin (sirm-contract §4).
-     * [expectedSha] is the sha256 of the file the edit was made on, or `none`.
+     * Writes [bytes] as the rule file if its sha256 is still [expectedSha] (`none` for no
+     * file). The root side's `RuleWriter` does it; see its contract.
      */
     public suspend fun commit(
         expectedSha: String,
         bytes: ByteArray,
-    ): ExecOutput
+    ): CommitOutcome
 
     /** `sirm.sh restart <expectedRules>`: asks the backend to load the file. */
     public suspend fun reload(expectedRules: Int): ExecOutput
@@ -73,6 +78,51 @@ public class RulesRead(
 
         public val MISSING: RulesRead = RulesRead(false, ByteArray(0), NO_FILE_SHA)
     }
+}
+
+/** [RootGateway.readState]: the rule file, the backend facts, and the time the root side took. */
+public class RootRead(
+    public val rules: RulesRead,
+    public val backend: BackendProbe,
+    /** Wall time of the whole read in the root process. */
+    public val micros: Long = 0,
+)
+
+/**
+ * What the root side found out about the backends, unjudged. `BackendStatus.from` turns it
+ * into the backend the app uses, with the same rules `sirm.sh status` has (`engine_installed`).
+ */
+public data class BackendProbe(
+    /** `isolad` exists and is executable. */
+    val isoladExecutable: Boolean = false,
+    /** The engine module has a `disable` file. */
+    val engineDisableFile: Boolean = false,
+    /** The engine module has a `remove` file. */
+    val engineRemoveFile: Boolean = false,
+    /** `isolad status`; null when isolad is not executable. */
+    val engineStatus: ExecOutput? = null,
+    /** `isolad version`; only asked for when `status` gave no complete reply. */
+    val engineVersion: ExecOutput? = null,
+    /** Rikka's server and daemon; only looked up when the engine is not the backend. */
+    val serverPid: Int? = null,
+    /** The server's `.server_version` file. */
+    val serverVersion: String? = null,
+    val daemonPid: Int? = null,
+) {
+    /** `isolad status` as an api=1 snapshot; null when it gave no complete supported reply. */
+    val engineSnapshot: EngineSnapshot? by lazy {
+        engineStatus?.let { out ->
+            (EngineReply.parse(out.exit, out.stdoutText, out.stderrText) as? EngineReply.Ok)?.let(EngineSnapshot::from)
+        }
+    }
+
+    /**
+     * The engine is the backend: `sirm.sh`'s `engine_installed`. isolad is executable, and
+     * either the module is not turned off, or it is but the running engine (0.2.0 or later)
+     * reports `pending`, so it keeps isolating until the reboot (CONTROL-API §6).
+     */
+    val engineInstalled: Boolean
+        get() = isoladExecutable && (!(engineDisableFile || engineRemoveFile) || engineSnapshot?.pending != null)
 }
 
 /** The root process is not there: root was denied, or the service could not start or died. */

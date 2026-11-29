@@ -66,6 +66,17 @@ class ListScreenTest {
     }
 
     @Test
+    fun pendingEngineShowsTheRebootBanner() {
+        compose.setContent {
+            IsolaTheme(
+                dynamic = false,
+            ) { ListContentScreen(ui().copy(engine = true, enginePending = true), ListActions()) }
+        }
+        compose.onNodeWithText("Engine turns off at reboot").assertExists()
+        compose.onNodeWithText("Isolation applies until then.").assertExists()
+    }
+
+    @Test
     fun groupsRowsAndSubtitles() {
         compose.setContent { IsolaTheme(dynamic = false) { ListContentScreen(ui(), ListActions()) } }
         compose.onNodeWithText("Isolated · 1").assertExists()

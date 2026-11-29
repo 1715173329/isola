@@ -167,6 +167,16 @@ private fun LazyListScope.banners(
             )
         }
     }
+    if (ui.enginePending && ui.backend == null) {
+        item(key = "banner-pending", contentType = "banner") {
+            IsolaBanner(
+                kind = BannerKind.Info,
+                title = stringResource(R.string.banner_engine_pending_title),
+                subtitle = stringResource(R.string.banner_engine_pending_sub),
+                modifier = Modifier.padding(bottom = IsolaLayout.Tight).animateItem(),
+            )
+        }
+    }
     val backend = ui.backend ?: return
     item(key = "banner-backend", contentType = "banner") {
         BackendBanner(backend, ui.engine, actions, Modifier.padding(bottom = IsolaLayout.Tight).animateItem())

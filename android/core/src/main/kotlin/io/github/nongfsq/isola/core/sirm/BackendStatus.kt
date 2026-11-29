@@ -1,6 +1,13 @@
 package io.github.nongfsq.isola.core.sirm
 
-/** Which backend `sirm.sh` talks to (sirm-contract §3). */
+import io.github.nongfsq.isola.core.engine.EngineError
+import io.github.nongfsq.isola.core.engine.EnginePending
+import io.github.nongfsq.isola.core.engine.EngineReply
+import io.github.nongfsq.isola.core.engine.EngineVersion
+import io.github.nongfsq.isola.core.root.BackendProbe
+import io.github.nongfsq.isola.core.root.ExecOutput
+
+/** Which backend the rule file is for (sirm-contract §3). */
 public enum class BackendKind {
     /** Isola Engine (`isolad`, CONTROL-API api=1): `BACKEND=engine`. */
     ENGINE,
@@ -27,7 +34,10 @@ public enum class BackendCondition {
     NOT_RESPONDING,
 }
 
-/** `sirm.sh status`, typed (sirm-contract §5). Keys this app doesn't read are ignored. */
+/**
+ * The backend, typed. The app builds it from a [BackendProbe] ([from]); `sirm.sh status`
+ * (sirm-contract §5) maps to the same fields, and the two must agree.
+ */
 public data class BackendStatus(
     val kind: BackendKind,
     val condition: BackendCondition,
@@ -40,6 +50,11 @@ public data class BackendStatus(
     val version: String?,
     /** `ENGINE_DETAIL`, for *refused* and *error*. */
     val detail: String?,
+    /**
+     * The engine turns off at the next reboot but still isolates until then (engine 0.2.0
+     * or later only): "turns off at reboot". Null otherwise.
+     */
+    val pending: EnginePending? = null,
 ) {
     val running: Boolean get() = condition == BackendCondition.RUNNING
 
@@ -70,7 +85,107 @@ public data class BackendStatus(
                         it.isNotEmpty()
                     },
                 detail = reply["ENGINE_DETAIL"]?.takeIf { it.isNotEmpty() },
+                pending =
+                    reply["ENGINE_PENDING"]
+                        ?.takeIf { it.isNotEmpty() && it != "-" }
+                        ?.takeIf { EngineVersion.atLeast(reply["ENGINE_VERSION"], EngineVersion.PENDING_AND_START) }
+                        ?.let { value ->
+                            EnginePending.entries.firstOrNull { it.wire == value } ?: EnginePending.UNKNOWN
+                        },
             )
         }
+
+        /**
+         * The backend from what the root side found, by `sirm.sh status`'s rules: the engine
+         * when [BackendProbe.engineInstalled], else Storage Isolation.
+         */
+        public fun from(
+            probe: BackendProbe,
+            configExists: Boolean,
+            configSha: String?,
+        ): BackendStatus =
+            if (probe.engineInstalled) {
+                engine(probe, configExists, configSha)
+            } else {
+                BackendStatus(
+                    BackendKind.STORAGE_ISOLATION,
+                    if (probe.serverPid != null) BackendCondition.RUNNING else BackendCondition.STOPPED,
+                    configExists,
+                    configSha,
+                    probe.serverPid,
+                    probe.serverVersion?.trim()?.takeIf { it.isNotEmpty() },
+                    detail = null,
+                )
+            }
+
+        private fun engine(
+            probe: BackendProbe,
+            configExists: Boolean,
+            configSha: String?,
+        ): BackendStatus {
+            val base =
+                BackendStatus(
+                    BackendKind.ENGINE,
+                    BackendCondition.NOT_RESPONDING,
+                    configExists,
+                    configSha,
+                    null,
+                    null,
+                    null,
+                )
+            val snapshot = probe.engineSnapshot
+            val status = probe.engineStatus?.let(::parse)
+            // As sirm.sh: without a complete `status`, `isolad version` decides whether the api is supported.
+            val version = probe.engineVersion?.let(::parse) as? EngineReply.Ok
+            return when {
+                snapshot != null -> {
+                    val pid = snapshot.engine?.pid
+                    base.copy(
+                        condition = if (pid != null) BackendCondition.RUNNING else BackendCondition.NOT_RESPONDING,
+                        pid = pid,
+                        version = snapshot.version,
+                        pending = snapshot.pending,
+                    )
+                }
+
+                status is EngineReply.UnsupportedApi -> {
+                    base.copy(condition = BackendCondition.UNSUPPORTED, version = status.version)
+                }
+
+                version == null -> {
+                    base.copy(condition = BackendCondition.UNSUPPORTED)
+                }
+
+                else -> {
+                    down(base.copy(version = version.version), status as? EngineReply.Failed)
+                }
+            }
+        }
+
+        /** isolad answered `version` but not `status`: stopped, refused, or not responding. */
+        private fun down(
+            base: BackendStatus,
+            failed: EngineReply.Failed?,
+        ): BackendStatus =
+            when (failed?.error) {
+                null -> {
+                    base.copy(detail = "truncated")
+                }
+
+                EngineError.NOT_RUNNING -> {
+                    base.copy(condition = BackendCondition.STOPPED)
+                }
+
+                EngineError.REFUSED -> {
+                    base.copy(condition = BackendCondition.REFUSED, detail = failed.message)
+                }
+
+                else -> {
+                    val code = failed.code ?: "exit ${failed.exit}"
+                    base.copy(detail = code + failed.message?.let { ": $it" }.orEmpty())
+                }
+            }
+
+        private fun parse(out: ExecOutput): EngineReply = EngineReply.parse(out.exit, out.stdoutText, out.stderrText)
     }
 }

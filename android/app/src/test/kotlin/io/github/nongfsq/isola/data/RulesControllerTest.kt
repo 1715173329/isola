@@ -1,5 +1,6 @@
 package io.github.nongfsq.isola.data
 
+import io.github.nongfsq.isola.core.engine.EnginePending
 import io.github.nongfsq.isola.core.rules.RuleFile
 import io.github.nongfsq.isola.core.sirm.BackendKind
 import io.github.nongfsq.isola.ui.components.PillState
@@ -34,9 +35,10 @@ class RulesControllerTest {
     private class Harness(
         val root: FakeRoot,
         val scope: CoroutineScope,
+        batchMillis: Long,
     ) {
         var now = 0L
-        val rules = RulesController(root, scope, { now }, appliedHoldMillis = 60_000)
+        val rules = RulesController(root, scope, { now }, appliedHoldMillis = 60_000, batchMillis = batchMillis)
         val events = mutableListOf<RulesEvent>()
 
         init {
@@ -59,11 +61,12 @@ class RulesControllerTest {
 
     private fun run(
         initial: String? = original,
+        batchMillis: Long = 0,
         body: suspend Harness.() -> Unit,
     ) = runBlocking {
         val scope = CoroutineScope(coroutineContext + Job())
         try {
-            Harness(FakeRoot(initial), scope).body()
+            Harness(FakeRoot(initial), scope, batchMillis).body()
         } finally {
             scope.cancel()
         }
@@ -144,19 +147,41 @@ class RulesControllerTest {
         }
 
     @Test
-    fun `a second change while one applies is refused with Busy`() =
+    fun `quick successive toggles are written in one commit`() =
+        run(batchMillis = 100) {
+            live()
+            assertTrue(rules.edit(isolate("com.example.notes")))
+            assertTrue(rules.edit(isolate("com.example.reader", on = false)))
+            settle()
+            val expected =
+                RuleFile
+                    .parse(original.toByteArray())
+                    .withEnabled("com.example.notes", true)
+                    .withEnabled("com.example.reader", false)
+                    .toBytes()
+            assertEquals(1, root.commits.size)
+            assertContentEquals(expected, root.disk)
+            assertEquals(1, root.reloads.size)
+            assertEquals(ApplyStatus.Applied, state.apply)
+            assertEquals(2, events.count { it is RulesEvent.Changed })
+        }
+
+    @Test
+    fun `a change made while one writes joins the next commit, and is never refused`() =
         run {
             live()
             root.commitGate = CompletableDeferred()
             rules.edit(isolate("com.example.notes"))
             yield()
-            assertFalse(rules.edit(isolate("com.example.reader", on = false)))
-            repeat(SETTLE_YIELDS) { yield() }
-            assertEquals(RulesEvent.Busy, events.last())
+            assertTrue(rules.edit(isolate("com.example.reader", on = false)))
             root.commitGate?.complete(Unit)
             settle()
-            assertEquals(true, state.file?.rule("com.example.reader")?.enabled)
-            assertEquals(1, root.commits.size)
+            assertEquals(2, root.commits.size)
+            val after = RuleFile.parse(root.disk!!)
+            assertEquals(true, after.rule("com.example.notes")?.enabled)
+            assertEquals(false, after.rule("com.example.reader")?.enabled)
+            assertTrue(state.file == state.disk)
+            assertEquals(ApplyStatus.Applied, state.apply)
         }
 
     @Test
@@ -180,20 +205,81 @@ class RulesControllerTest {
         }
 
     @Test
-    fun `a failed write keeps the edit, and Retry writes it again`() =
+    fun `a failed write rolls back with the reason, and Retry writes it again`() =
         run {
             live()
             root.failNextCommit = "temp file write failed"
             rules.edit(isolate("com.example.notes"))
             settle()
             assertEquals(ApplyStatus.NotApplied("temp file write failed"), state.apply)
-            assertEquals(true, state.file?.rule("com.example.notes")?.enabled)
+            assertEquals(false, state.file?.rule("com.example.notes")?.enabled, "rolled back")
+            assertTrue(state.file == state.disk)
             assertContentEquals(original.toByteArray(), root.disk)
             assertEquals(RulesEvent.Failed("temp file write failed"), events.last())
             rules.retry()
             settle()
             assertEquals(ApplyStatus.Applied, state.apply)
             assertEquals(true, RuleFile.parse(root.disk!!).rule("com.example.notes")?.enabled)
+            assertEquals(true, state.file?.rule("com.example.notes")?.enabled)
+        }
+
+    @Test
+    fun `Retry after a rollback writes nothing when the file changed since`() =
+        run {
+            live()
+            root.failNextCommit = "temp file write failed"
+            rules.edit(isolate("com.example.notes"))
+            settle()
+            val elsewhere =
+                original.replace(
+                    "\"com.example.reader\",\"enabled\":true",
+                    "\"com.example.reader\",\"enabled\":false",
+                )
+            root.disk = elsewhere.toByteArray()
+            rules.refresh()
+            settle()
+            rules.retry()
+            settle()
+            assertEquals(1, root.commits.size)
+            assertContentEquals(elsewhere.toByteArray(), root.disk)
+            assertEquals(ApplyStatus.Idle, state.apply)
+        }
+
+    @Test
+    fun `a write that may have landed is read again instead of trusted`() =
+        run {
+            live()
+            root.failNextCommit = "late failure"
+            root.failWritten = true
+            rules.edit(isolate("com.example.notes"))
+            settle()
+            assertEquals(ApplyStatus.NotApplied("late failure"), state.apply)
+            assertEquals(root.sha, state.diskSha)
+            assertEquals(true, state.file?.rule("com.example.notes")?.enabled, "the file on disk has it")
+            assertTrue(state.file == state.disk)
+        }
+
+    @Test
+    fun `the root process dying mid-write rolls back and re-reads`() =
+        run {
+            live()
+            root.dieInNextCommit = true
+            rules.edit(isolate("com.example.notes"))
+            settle()
+            assertEquals(RulesEvent.Failed("the root service died"), events.last())
+            assertEquals(root.sha, state.diskSha)
+            assertTrue(state.file == state.disk)
+        }
+
+    @Test
+    fun `a turned-off engine that still runs stays the backend and is pending`() =
+        run {
+            root.pending = "disable"
+            live()
+            assertEquals(BackendKind.ENGINE, state.backend?.kind)
+            assertEquals(true, state.backend?.running)
+            assertEquals(EnginePending.DISABLE, state.backend?.pending)
+            assertNull(state.pill)
         }
 
     @Test

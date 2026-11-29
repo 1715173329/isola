@@ -9,7 +9,7 @@ The Gradle project for the native app that replaces the WebUI
 | --- | --- |
 | `:app` | The single Compose Material 3 activity: theme, shared components, navigation, the rules pipeline, S1 and the slice's S2 |
 | `:core` | Pure Kotlin/JVM: the rule-file tree, the CONTROL-API api=1 parser, `sirm.sh` replies, the load check, the S1 list model, the snapshot codec, folder rules, Undo |
-| `:root` | The root boundary ([ADR-0002](../docs/architecture/ADR-0002-root-boundary.md)): the AIDL interface, the libsu RootService, the app-side client, and the bundled `sirm.sh` |
+| `:root` | The root boundary ([ADR-0002](../docs/architecture/ADR-0002-root-boundary.md) and Amendment 1, as built: [`root-service.md`](../docs/architecture/root-service.md)): the AIDL interface, the libsu RootService, the `RuleWriter`, the app-side client, and the bundled `sirm.sh` |
 | `:baselineprofile` | Planned (NA5) |
 
 ## Commands
@@ -46,27 +46,37 @@ Startup (ADR-0001 data flow, addendum B11):
 2. The splash screen stays until the snapshot is showing, so the first frame has the
    last list, with live switches and the *Loading* pill. With no snapshot, it shows
    skeleton rows.
-3. The live read (`readRules`, `sirm.sh status`, and `isolad status` on the engine)
-   replaces it. The snapshot is written again a second after the live state settles.
+3. The live read replaces it: one `readState` call (the rule file, `isolad status` over
+   the engine's socket, the backend facts; no `sirm.sh`). The snapshot is written again a
+   second after the live state settles.
 
-A toggle (`data/RulesController`): the switch flips in the same frame, the Undo
-snackbar shows, then one pump runs `commit` (`sirm.sh commit <sha> <bytes>`, file on
-stdin), `sirm.sh status`, `sirm.sh restart <n>`, and the load check (`isolad rules`
-through the api=1 parser, or the server's `ADDED=` lines). The pill goes *Applying*,
-then *Applied*, *Stopped* or *Not applied*. A conflict overwrites nothing and raises
-*Rules changed elsewhere*. Undo restores the previous bytes exactly.
+A toggle (`data/RulesController`): the switch flips in the same frame and the Undo
+snackbar shows. After 150 ms (so quick successive toggles batch into one write) one pump
+runs `commit` (the `RuleWriter`: `sirm.sh commit <sha> <bytes>`, file on stdin),
+`readState`, `sirm.sh restart <n>`, and the load check (`isolad rules` through the api=1
+parser, or the server's `ADDED=` lines). Edits made meanwhile join its next commit; none
+is refused. The pill goes *Applying*, then *Applied*, *Stopped* or *Not applied*. A
+failed write rolls the switches back and says why, with **Retry**. A conflict overwrites
+nothing and raises *Rules changed elsewhere*. Undo restores the previous bytes exactly.
+An engine that is turned off but still running (`pending`, engine 0.2.0) stays the
+backend, with the *Engine turns off at reboot* banner.
 
 ## The root boundary (`:root`)
 
-`IIsolaRoot.aidl`, version 1. Calls are only added, never changed.
+`IIsolaRoot.aidl`, version 1 (not released yet; once released, calls are only added).
+The details and the reasons are in
+[`docs/architecture/root-service.md`](../docs/architecture/root-service.md).
 
 | Call | Runs | Notes |
 | --- | --- | --- |
-| `readRules()` | java.io read and sha256 of the rule file | No shell |
-| `backend()` | `sh <bundled sirm.sh> status` | |
-| `engine(command)` | `isolad status`, `rules` or `version` | Anything else is refused with exit 2 before it runs |
-| `commit(sha, bytes)` | `sh <bundled sirm.sh> commit <sha> <n>`, bytes on stdin | `sha` must be 64 hex digits or `none`; one write at a time |
+| `readState()` | java.io read and sha256 of the rule file; `isolad status` (socket first, CLI fallback); the engine's `disable`/`remove` files; a `/proc` scan for Storage Isolation when the engine isn't the backend | No `sirm.sh`; target under 5 ms on the AVD |
+| `engine(command)` | `isolad status`, `rules` (socket first) or `version` (CLI) | Anything else is refused with exit 2 before it runs |
+| `commit(sha, bytes)` | the `RuleWriter`; today `SirmRuleWriter`: `sh <bundled sirm.sh> commit <sha> <n>`, bytes on stdin | `sha` must be 64 hex digits or `none`; one write at a time; returns `Saved`, `Conflict` or `Failed` |
 | `reload(n)` | `sh <bundled sirm.sh> restart <n>` | |
+
+`RuleWriter`'s KDoc is the writer contract; the Kotlin writer of Amendment 1 implements
+the same interface, so swapping it changes nothing outside `:root`. Every call is logged
+with its time under the logcat tag `IsolaTiming`.
 
 - The build copies `module/bin/sirm.sh` into the APK's assets and writes its sha256
   into the generated `BundledSirm` (`:root:bundle*Sirm`), so the APK and the module zip

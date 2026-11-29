@@ -5,6 +5,7 @@ import io.github.nongfsq.isola.core.engine.EngineSnapshot
 import io.github.nongfsq.isola.core.json.JsonSyntaxException
 import io.github.nongfsq.isola.core.root.EngineCommand
 import io.github.nongfsq.isola.core.root.RootGateway
+import io.github.nongfsq.isola.core.root.RootRead
 import io.github.nongfsq.isola.core.root.RootUnavailableException
 import io.github.nongfsq.isola.core.root.RulesRead
 import io.github.nongfsq.isola.core.rules.RuleFile
@@ -57,22 +58,27 @@ sealed interface ReloadResult {
 internal class RootCalls(
     private val gateway: RootGateway,
 ) {
+    /** One root call (`readState`): the file, the backend, and the engine's `status`. No `sirm.sh`. */
     suspend fun read(): LiveRead =
         try {
-            when (val parsed = parse(gateway.readRules())) {
+            val state = gateway.readState()
+            when (val parsed = parse(state.rules)) {
                 is Parsed.Problem -> {
                     parsed.read
                 }
 
                 is Parsed.File -> {
-                    val backend = backend()
-                    val running = backend.kind == BackendKind.ENGINE && backend.running
-                    LiveRead.Ok(parsed.file, parsed.sha, backend, if (running) engine(EngineCommand.STATUS) else null)
+                    val backend = backendOf(state)
+                    val engine = state.backend.engineSnapshot.takeIf { backend.kind == BackendKind.ENGINE }
+                    LiveRead.Ok(parsed.file, parsed.sha, backend, engine)
                 }
             }
         } catch (e: RootUnavailableException) {
             LiveRead.NoRoot(e.message.orEmpty())
         }
+
+    private fun backendOf(state: RootRead): BackendStatus =
+        BackendStatus.from(state.backend, state.rules.exists, state.rules.sha256)
 
     private sealed interface Parsed {
         data class File(
@@ -106,7 +112,7 @@ internal class RootCalls(
             }
         }
 
-    suspend fun backend(): BackendStatus = BackendStatus.from(SirmReply.of(gateway.backend()))
+    suspend fun backend(): BackendStatus = backendOf(gateway.readState())
 
     /** An api=1 reply, or null when isolad didn't give a complete supported one. */
     suspend fun engine(command: EngineCommand): EngineSnapshot? {
@@ -123,7 +129,7 @@ internal class RootCalls(
     suspend fun commit(
         expectedSha: String,
         file: RuleFile,
-    ): CommitOutcome = CommitOutcome.from(SirmReply.of(gateway.commit(expectedSha, file.toBytes())))
+    ): CommitOutcome = gateway.commit(expectedSha, file.toBytes())
 
     /**
      * Asks the backend to load [file], then checks that it did: on the engine through

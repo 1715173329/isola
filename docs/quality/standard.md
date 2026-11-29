@@ -123,10 +123,10 @@ All of it runs in `./gradlew check` (inside `./scripts/check.sh`) and gates at z
 | Android lint issues (`:app`, `:core`) | 0 errors, 0 warnings | stays 0 | `./gradlew check`, 2026-11-29 |
 | Kotlin compiler warnings | 0 | stays 0 (warnings are errors) | same |
 | ShellCheck warnings on module scripts | 0 | stays 0 | `./scripts/check.sh`, 2026-11-29 |
-| `:core` JVM tests | 77 pass, 0 skipped | no skipped or disabled tests | `./gradlew check`, 2026-11-29 (NA2; 48 before) |
-| `:root` JVM tests | 10 pass, 0 skipped | no skipped or disabled tests | same (NA2) |
-| `:app` JVM tests | 15 pass, 0 skipped | no skipped or disabled tests | same (NA2) |
-| `:app` Compose UI tests (device) | 10, compiled by `check`; not run yet | run on the AVD with the control centre's OK | NA2 |
+| `:core` JVM tests | 91 pass, 0 skipped | no skipped or disabled tests | `./gradlew check`, 2026-11-29 (NA2; 48 before) |
+| `:root` JVM tests | 14 pass, 0 skipped | no skipped or disabled tests | same (NA2) |
+| `:app` JVM tests | 20 pass, 0 skipped | no skipped or disabled tests | same (NA2) |
+| `:app` device tests | 11 Compose UI tests and the root timing test, compiled by `check`; not run yet | run on the AVD with the control centre's OK | NA2 |
 | Merged manifests declaring INTERNET | 0 of 2 variants | stays 0 | `:app:check{Debug,Release}NoInternet` |
 
 ## 4. Modification plan
@@ -163,7 +163,7 @@ once 3.0 ships).
     generated from `design/native/teal-scheme.json`, easing curves, tile colours).
   - `@Suppress("TooManyFunctions")` on `RulesController` (NA2): it is one state machine
     confined to the main thread; splitting it would spread its invariants (one write in
-    flight, Undo, the B11 replay) across classes.
+    flight, batching, rollback, Undo, the B11 replay) across classes.
   - `@Suppress("TooManyFunctions")` on `JsonText.Parser`: a recursive-descent parser has one
     function per grammar rule.
   - Android lint `GradleDependency`, `NewerVersionAvailable`, `AndroidGradlePluginVersion`

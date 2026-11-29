@@ -1,0 +1,6 @@
+$ /data/adb/modules/isola_engine/bin/isolad version
+rc=0
+--- stdout
+isolad api=1 version=<ver>
+end
+--- stderr

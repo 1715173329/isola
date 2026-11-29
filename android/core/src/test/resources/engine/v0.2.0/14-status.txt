@@ -1,0 +1,10 @@
+$ /data/adb/modules/isola_engine/bin/isolad status
+rc=0
+--- stdout
+isolad api=1 version=<ver>
+engine state=running reason=- detail=- pid=<pid> started=<t> reloaded=<t> generation=2 exported=0 pending=-
+rules state=ok file=/data/adb/storage-isolation/configuration.json mtime=<t> size=1609 total=4 enabled=3 active=2 observers=2 watching=1 ignored=enhanced_mode,simple_mounts,kill_media_storage_on_start,misc warnings=0 error=-
+packages app_ids=233 shared_users=18
+host root=magisk zygisk=magisk denylist=off
+end
+--- stderr

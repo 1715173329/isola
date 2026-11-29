@@ -1,16 +1,19 @@
 package io.github.nongfsq.isola.data
 
+import io.github.nongfsq.isola.core.root.BackendProbe
 import io.github.nongfsq.isola.core.root.EngineCommand
 import io.github.nongfsq.isola.core.root.ExecOutput
 import io.github.nongfsq.isola.core.root.RootGateway
+import io.github.nongfsq.isola.core.root.RootRead
 import io.github.nongfsq.isola.core.root.RootUnavailableException
 import io.github.nongfsq.isola.core.root.RulesRead
 import io.github.nongfsq.isola.core.rules.RuleFile
+import io.github.nongfsq.isola.core.sirm.CommitOutcome
 import kotlinx.coroutines.CompletableDeferred
 import java.security.MessageDigest
 
 /**
- * A root process in memory that behaves like `sirm.sh` and an api=1 engine: `commit`
+ * A root process in memory that behaves like the RuleWriter and an api=1 engine: `commit`
  * checks the SHA and installs the bytes as sent, `restart` loads them, and `isolad rules`
  * reports every enabled rule active unless told otherwise.
  */
@@ -21,8 +24,15 @@ class FakeRoot(
     var engineRunning = true
     var rootDenied = false
 
-    /** Fails the next commit with this `ERROR=` text. */
+    /** Fails the next commit with this reason; [failWritten] says whether the file changed anyway. */
     var failNextCommit: String? = null
+    var failWritten = false
+
+    /** The running engine's `pending` value (`-` for none). */
+    var pending = "-"
+
+    /** Throws [RootUnavailableException] from the next commit, after writing when set. */
+    var dieInNextCommit: Boolean = false
 
     /** Rules `isolad rules` reports in this state instead of `active`. */
     val notActive = mutableMapOf<String, String>()
@@ -36,22 +46,18 @@ class FakeRoot(
 
     val sha: String get() = sha(disk)
 
-    override suspend fun readRules(): RulesRead {
+    override suspend fun readState(): RootRead {
         if (rootDenied) throw RootUnavailableException(RootUnavailableException.Reason.DENIED, "root was denied")
-        val bytes = disk ?: return RulesRead.MISSING
-        return RulesRead(true, bytes, sha(bytes))
+        val bytes = disk
+        val rules = if (bytes == null) RulesRead.MISSING else RulesRead(true, bytes, sha(bytes))
+        val status = engine(EngineCommand.STATUS)
+        val version = ExecOutput.of(0, "isolad api=1 version=$VERSION\nend\n").takeIf { status.exit != 0 }
+        return RootRead(rules, BackendProbe(isoladExecutable = true, engineStatus = status, engineVersion = version))
     }
-
-    override suspend fun backend(): ExecOutput =
-        ExecOutput.of(
-            0,
-            "CONFIG_EXISTS=${if (disk == null) 0 else 1}\nCONFIG_SHA=$sha\nBACKEND=engine\nENGINE_API=1\n" +
-                if (engineRunning) "ENGINE_STATE=running\nSERVER_PID=42\n" else "ENGINE_STATE=stopped\nSERVER_PID=\n",
-        )
 
     override suspend fun engine(command: EngineCommand): ExecOutput {
         if (!engineRunning) return ExecOutput.of(3, "", "error code=not-running message=-\n")
-        val file = disk?.let(RuleFile::parse)
+        val file = disk?.let { runCatching { RuleFile.parse(it) }.getOrNull() }
         val rules =
             file?.allRules.orEmpty().joinToString("") { r ->
                 val state = notActive[r.name] ?: if (r.enabled) "active" else "disabled"
@@ -60,37 +66,37 @@ class FakeRoot(
         val records = if (command == EngineCommand.RULES) rules else ""
         return ExecOutput.of(
             0,
-            "isolad api=1 version=test\nengine state=running pid=42\nrules state=ok\n${records}end\n",
+            "isolad api=1 version=$VERSION\nengine state=running pid=42 pending=$pending\n" +
+                "rules state=ok\n${records}end\n",
         )
     }
 
     override suspend fun commit(
         expectedSha: String,
         bytes: ByteArray,
-    ): ExecOutput {
+    ): CommitOutcome {
         commitGate?.await()
         commits += expectedSha to bytes
         val failure = failNextCommit.also { failNextCommit = null }
+        if (dieInNextCommit) {
+            dieInNextCommit = false
+            disk = bytes.copyOf()
+            throw RootUnavailableException(RootUnavailableException.Reason.FAILED, "the root service died")
+        }
         return when {
             failure != null -> {
-                ExecOutput.of(1, "ERROR=$failure\n")
+                if (failWritten) disk = bytes.copyOf()
+                CommitOutcome.Failed(failure, failWritten)
             }
 
             expectedSha != sha -> {
-                ExecOutput.of(1, "CONFLICT=1\nERROR=configuration.json changed on disk\n")
+                CommitOutcome.Conflict
             }
 
             else -> {
-                val backup =
-                    if (disk !=
-                        null
-                    ) {
-                        "BACKUP=/data/adb/storage_isolation_rule_manager/backups/b${++backups}.json\n"
-                    } else {
-                        ""
-                    }
+                val backup = disk?.let { "/data/adb/storage_isolation_rule_manager/backups/b${++backups}.json" }
                 disk = bytes.copyOf()
-                ExecOutput.of(0, "${backup}NEW_SHA=${sha(bytes)}\nOK=1\n")
+                CommitOutcome.Saved(sha(bytes), backup)
             }
         }
     }
@@ -101,6 +107,8 @@ class FakeRoot(
     }
 
     companion object {
+        const val VERSION = "0.2.0"
+
         fun sha(bytes: ByteArray?): String =
             bytes?.let { MessageDigest.getInstance("SHA-256").digest(it).joinToString("") { b -> "%02x".format(b) } }
                 ?: "none"

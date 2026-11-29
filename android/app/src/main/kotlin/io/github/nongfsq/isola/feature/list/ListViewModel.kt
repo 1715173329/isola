@@ -37,6 +37,8 @@ data class ListUi(
     /** Set when the live backend can't apply rules now: the backend banner. */
     val backend: BackendCondition? = null,
     val query: String = "",
+    /** The engine is turned off and stops at the next reboot, but still isolates (engine 0.2.0). */
+    val enginePending: Boolean = false,
 )
 
 sealed interface ListContent {
@@ -137,6 +139,7 @@ class ListViewModel(
                 ListContent.Rows(AppList.model(rows, b ?: AppList.settle(rows), q), rows)
             }
         val backend = s.backend?.takeIf { s.live && !it.running }?.condition
-        return ListUi(content, s.pill, s.engineBackend, s.changedElsewhere, backend, q)
+        val pending = s.live && s.engineBackend && s.backend?.pending != null
+        return ListUi(content, s.pill, s.engineBackend, s.changedElsewhere, backend, q, pending)
     }
 }
