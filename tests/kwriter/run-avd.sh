@@ -79,9 +79,11 @@ mkdir -p "$(dirname "$LOG")"
   echo "changed under /data/adb during the run (find -newer the start marker):"
   SU "find /data/adb -newer $DEV/.marker 2>/dev/null" | tr -d '\r' | sed 's/^/  /'
   SU "chattr -R -i $DEV 2>/dev/null"
-  echo "immutable entries left in the temp dir: $(SU "lsattr -R $DEV 2>/dev/null | grep -c -- \"^[-a-zA-Z]*i[-a-zA-Z]* /\"" | tr -d '\r ')"
+  immutable=$(SU "lsattr -R $DEV 2>/dev/null | grep -c -- \"^[-a-zA-Z]*i[-a-zA-Z]* /\"" | tr -d '\r ')
+  echo "immutable entries left in the temp dir: $immutable"
   isola_after=$(SU "$snapshot" | tr -d '\r')
   stop=
+  [ "$immutable" = 0 ] || stop=1
   if [ "$isola_before" = "$isola_after" ]; then
     echo "rule-file paths on the device: unchanged"
   else
@@ -96,7 +98,9 @@ mkdir -p "$(dirname "$LOG")"
   fi
   SU "rm -rf $DEV"
   echo "temp dir removed: $(SU "[ -e $DEV ] && echo no || echo yes" | tr -d '\r')"
-  echo "harness processes left: $(SU 'pgrep -f [D]iffMainKt | wc -l' | tr -d '\r ')"
+  procs=$(SU 'pgrep -f [D]iffMainKt | wc -l' | tr -d '\r ')
+  echo "harness processes left: $procs"
+  [ "$procs" = 0 ] || echo "STOP: harness processes left"
   echo "boot_completed: $(A shell getprop sys.boot_completed | tr -d '\r'); adb: $(A get-state)"
   echo "== exit checks end"
 } 2>&1 | tee "$LOG"
