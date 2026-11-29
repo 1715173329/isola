@@ -39,6 +39,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.nongfsq.isola.R
+import io.github.nongfsq.isola.core.access.FilterNote
 import io.github.nongfsq.isola.core.access.ProviderMode
 import io.github.nongfsq.isola.core.access.ProvidersSupport
 import io.github.nongfsq.isola.core.apps.StorageKind
@@ -333,10 +334,24 @@ private fun AccessGroup(
                 if (ui.providersSupport == ProvidersSupport.NOT_AVAILABLE) {
                     stringResource(R.string.prov_not_available)
                 } else {
-                    stringResource(AppPageViewModel.providerTitle(ui.providers))
+                    val mode = stringResource(AppPageViewModel.providerTitle(ui.providers))
+                    filterNote(ui.providersNote)?.let { stringResource(R.string.access_value_note, mode, it) } ?: mode
                 }
             val open = onProviders.takeIf { ui.providersSupport != ProvidersSupport.NOT_AVAILABLE }
             AccessRow(FolderIcons.Layers, stringResource(R.string.access_providers), providers, open)
         }
     }
 }
+
+/** The engine's filter note after the providers value (CONTROL-API §3a); null when it applies. */
+@Composable
+private fun filterNote(note: FilterNote): String? =
+    when (note) {
+        FilterNote.NONE -> null
+        FilterNote.NEXT_START -> stringResource(R.string.filter_next_start)
+        FilterNote.FAILED -> stringResource(R.string.filter_failed)
+        FilterNote.KILL_SWITCH -> stringResource(R.string.filter_kill_switch)
+        FilterNote.CRASH_LOOP -> stringResource(R.string.filter_crash_loop)
+        FilterNote.DENYLIST -> stringResource(R.string.filter_denylist)
+        FilterNote.UNKNOWN -> stringResource(R.string.filter_unknown)
+    }

@@ -83,6 +83,56 @@ public enum class MountState(
     UNKNOWN(""),
 }
 
+public enum class MediaStoreState(
+    override val wire: String,
+) : Wire {
+    /** The filter is installed in the running MediaProvider. */
+    ON("on"),
+
+    /** It isn't: see [MediaStoreInfo.reason] (`not-enabled`, `pending`, `install-failed`). */
+    OFF("off"),
+
+    /** Kept out on purpose: `kill-switch`, `crash-loop` or `denylist`. */
+    DISABLED("disabled"),
+    UNKNOWN(""),
+}
+
+/** `mediastore` record (engine P7, CONTROL-API §3a): the MediaStore filter in MediaProvider. */
+public data class MediaStoreInfo(
+    val state: MediaStoreState,
+    /** Null when `on`; else why it is off or disabled, as the engine words it. */
+    val reason: String?,
+    /** `enhanced_mode.app_interaction_fix`, the default for apps without an override. */
+    val switch: Boolean?,
+    /** Isolated apps (uids) the filter applies to now. */
+    val apps: Int?,
+    val pid: Int?,
+    val since: Long?,
+    val deaths: Int?,
+    val errors: Int?,
+) {
+    public companion object {
+        public const val NOT_ENABLED: String = "not-enabled"
+        public const val PENDING: String = "pending"
+        public const val INSTALL_FAILED: String = "install-failed"
+        public const val KILL_SWITCH: String = "kill-switch"
+        public const val CRASH_LOOP: String = "crash-loop"
+        public const val DENYLIST: String = "denylist"
+
+        public fun from(r: Record): MediaStoreInfo =
+            MediaStoreInfo(
+                wire(r["state"], MediaStoreState.UNKNOWN),
+                r["reason"],
+                r.flag("switch"),
+                r.int("apps"),
+                r.int("pid"),
+                r.long("since"),
+                r.int("deaths"),
+                r.int("errors"),
+            )
+    }
+}
+
 /** `engine` record. */
 public data class EngineInfo(
     val state: EngineState,
@@ -293,10 +343,10 @@ public data class EngineSnapshot(
     val observers: List<ObserverStatus>,
     val warnings: List<String>,
     /**
-     * The `mediastore` record (engine P7, engine ADR-0008): present once the engine filters
-     * what Media Storage and Download Manager show an isolated app. Absent before P7.
+     * The `mediastore` record (engine P7, CONTROL-API §3a): present once the engine can filter
+     * what Media Storage shows an isolated app. Absent from engines before P7 (0.1.0, 0.2.0).
      */
-    val mediastore: Record? = null,
+    val mediastore: MediaStoreInfo? = null,
 ) {
     /**
      * The engine turns off at the next reboot ([EnginePending]); null when it doesn't, or
@@ -315,7 +365,7 @@ public data class EngineSnapshot(
                 reply.all("rule").map(RuleStatus::from),
                 reply.all("observer").map(ObserverStatus::from),
                 reply.all("warning").mapNotNull { it["message"] },
-                reply.first("mediastore"),
+                reply.first("mediastore")?.let(MediaStoreInfo::from),
             )
     }
 }

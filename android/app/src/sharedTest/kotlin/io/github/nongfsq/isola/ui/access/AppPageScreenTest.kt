@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.nongfsq.isola.core.access.FilterNote
 import io.github.nongfsq.isola.core.access.ProviderMode
 import io.github.nongfsq.isola.core.access.ProvidersSupport
 import io.github.nongfsq.isola.core.apps.StorageKind
@@ -168,7 +169,16 @@ class AppPageScreenTest {
         compose.onNode(hasText("System providers")).assertHasNoClickAction()
         ui = on.copy(providersSupport = ProvidersSupport.ENGINE)
         compose.waitForIdle()
-        compose.onNode(hasText("System providers")).assertHasClickAction().performClick()
+        compose.onNode(hasText("System providers")).assertHasClickAction()
+        ui =
+            on.copy(
+                providersSupport = ProvidersSupport.ENGINE,
+                providers = ProviderMode.ISOLATED,
+                providersNote = FilterNote.NEXT_START,
+            )
+        compose.waitForIdle()
+        compose.shows("Isolated · Applies after a reboot")
+        compose.onNode(hasText("System providers")).performClick()
         compose.shows("They see only this app’s files and allowed folders")
         compose.shows("Follow Isola Engine")
     }

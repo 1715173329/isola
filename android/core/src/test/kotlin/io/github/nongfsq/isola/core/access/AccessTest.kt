@@ -2,6 +2,8 @@ package io.github.nongfsq.isola.core.access
 
 import io.github.nongfsq.isola.core.engine.EngineReply
 import io.github.nongfsq.isola.core.engine.EngineSnapshot
+import io.github.nongfsq.isola.core.engine.MediaStoreInfo
+import io.github.nongfsq.isola.core.engine.MediaStoreState
 import io.github.nongfsq.isola.core.rules.MountDirs
 import io.github.nongfsq.isola.core.rules.RuleFile
 import io.github.nongfsq.isola.core.rules.Template
@@ -158,5 +160,49 @@ class AccessTest {
             ProvidersSupport.ENGINE,
             SystemProviders.support(BackendKind.ENGINE, snapshot("mediastore state=on\n")),
         )
+    }
+
+    @Test
+    fun `the mediastore record is typed as CONTROL-API 3a writes it, and notes say why the filter waits`() {
+        fun media(line: String) =
+            EngineSnapshot
+                .from(
+                    EngineReply.parse(0, "isolad api=1 version=0.2.0\nengine state=running\n$line\nend\n", "")
+                        as EngineReply.Ok,
+                ).mediastore
+        val on = media("mediastore state=on reason=- switch=1 apps=2 pid=1614 since=1795978084 deaths=0 errors=0")
+        assertEquals(
+            MediaStoreInfo(MediaStoreState.ON, null, true, 2, 1614, 1795978084, 0, 0),
+            on,
+        )
+        val pending = media("mediastore state=off reason=pending switch=1 apps=2 pid=- since=- deaths=0 errors=0")
+        assertEquals(MediaStoreInfo(MediaStoreState.OFF, "pending", true, 2, null, null, 0, 0), pending)
+        assertEquals(FilterNote.NONE, SystemProviders.note(on, ProviderMode.ISOLATED))
+        assertEquals(FilterNote.NEXT_START, SystemProviders.note(pending, ProviderMode.ISOLATED))
+        // Default follows the global switch; Shared never asks for the filter.
+        assertEquals(FilterNote.NEXT_START, SystemProviders.note(pending, ProviderMode.DEFAULT))
+        assertEquals(FilterNote.NONE, SystemProviders.note(pending, ProviderMode.SHARED))
+        val switchOff = media("mediastore state=off reason=not-enabled switch=0 apps=0 pid=- since=- deaths=0 errors=0")
+        assertEquals(FilterNote.NONE, SystemProviders.note(switchOff, ProviderMode.DEFAULT))
+        assertEquals(FilterNote.NEXT_START, SystemProviders.note(switchOff, ProviderMode.ISOLATED))
+        val notes =
+            mapOf(
+                "off reason=install-failed" to FilterNote.FAILED,
+                "disabled reason=kill-switch" to FilterNote.KILL_SWITCH,
+                "disabled reason=crash-loop" to FilterNote.CRASH_LOOP,
+                "disabled reason=denylist" to FilterNote.DENYLIST,
+                "disabled reason=something-new" to FilterNote.UNKNOWN,
+                "sleeping reason=-" to FilterNote.UNKNOWN,
+            )
+        for ((record, note) in notes) {
+            assertEquals(
+                note,
+                SystemProviders.note(media("mediastore state=$record switch=1"), ProviderMode.ISOLATED),
+                record,
+            )
+        }
+        // Engines before P7 send no record.
+        assertEquals(null, media("host root=magisk zygisk=magisk denylist=off"))
+        assertEquals(FilterNote.NONE, SystemProviders.note(null, ProviderMode.ISOLATED))
     }
 }

@@ -133,6 +133,14 @@
     <!-- New: the engine before its P7 has no system-providers filter. -->
     <string name="prov_not_available">Not available with Isola Engine yet</string>
     <string name="msg_providers">System providers: %1$s</string>
+    <!-- New: the engine's MediaStore filter state (CONTROL-API §3a), after the value. -->
+    <string name="access_value_note">%1$s · %2$s</string>
+    <string name="filter_next_start">Applies after a reboot</string>
+    <string name="filter_failed">Filter couldn’t start</string>
+    <string name="filter_kill_switch">Filter turned off</string>
+    <string name="filter_crash_loop">Filter stopped after crashes</string>
+    <string name="filter_denylist">Media Storage is on the DenyList</string>
+    <string name="filter_unknown">Not applied</string>
 
     <string name="folders_title">Shared folders</string>
     <string name="tab_choose">Choose</string>

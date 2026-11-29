@@ -9,7 +9,7 @@ is waiting** (it needs the control centre's plan check and the owner's OK to ins
 | Area | Requirement | Where |
 |---|---|---|
 | S2 app page: header with the permission label (All files from the app-op), A6 warnings as banners, the isolation card with shared-UID members [A3] and the mount status line [G1], the Access group (Shared folders, Exports, System providers) | A1–A3, A6, F1, G1 | `feature/app/` |
-| System providers sheet: Default, Shared, Isolated, selected by fill; engine wording per engine ADR-0008 D2; "not available" on the engine until its `mediastore` record exists (engine P7) | F1 | `feature/app/AppPageParts.kt`, `:core` `SystemProviders` |
+| System providers sheet: Default, Shared, Isolated, selected by fill; engine wording per engine ADR-0008 D2; "not available" on the engine until its `mediastore` record exists (engine P7). With the record, the row shows the filter's real state for an app it should cover ("Isolated · Applies after a reboot", "Filter turned off", …), typed from the P7 branch's CONTROL-API §3a | F1 | `feature/app/AppPageParts.kt`, `:core` `SystemProviders` |
 | S3 Choose: quick picks [B1], the tree of real storage from `listDirs` with the B2/B4 states and reasons, crumbs, back goes up a level, custom folders by path (add, rename, remove) | B1–B4 | `feature/folders/` |
 | S4 Preview: Real, Private, Mixed tags and the hidden list [B7] | B7 | `:core` `FolderPreview`, `feature/folders/` |
 | N6: duplicates, nested folders, folders a template covers, `Android`, invalid paths, an export from a visible folder, a repeated export; a typed path checked as it is typed; **Fix** tidies the redundant folders | E2, N6 | `:core` `FolderConflicts`, `FolderEdits` |
@@ -22,7 +22,7 @@ is waiting** (it needs the control centre's plan check and the owner's OK to ins
 
 | Suite | Before | After | New |
 |---|---:|---:|---|
-| `:core` JVM | 92 | 107 | `FolderConflictsTest` (8, N6), `AccessTest` (7: providers byte for byte, private roots, exports, preview, path edits, providers support) |
+| `:core` JVM | 92 | 108 | `FolderConflictsTest` (8, N6), `AccessTest` (8: providers byte for byte, private roots, exports, preview, path edits, providers support, the `mediastore` record and its notes) |
 | `:root` JVM | 14 | 20 | `StorageOpsTest` (6: `dirs` semantics, depth 2, refusals, links, app-op modes, the `appops` reply) |
 | `:app` JVM | 31 | 55 | `AppPageScreenTest` (8) and `FoldersScreenTest` (10), each state in light and dark at 360 dp on Robolectric; `AccessViewModelsTest` (6, against `FakeRoot`) |
 
@@ -58,6 +58,9 @@ is waiting** (it needs the control centre's plan check and the owner's OK to ins
 - System providers: an existing override is edited in place, and Default on a file without
   one writes nothing. 2.1 moved the entry to the end and always wrote `package_override`.
   The bytes stay the same when nothing changes.
+- The `mediastore` record is typed from engine branch `claude/p7-rust-bf0060`'s CONTROL-API
+  §3a (not merged into engine main yet), read with `git show`; the engine repo wasn't edited.
+  If its grammar changes before P7 merges, `MediaStoreInfo` follows.
 - The S4 preview marks a top-level folder Mixed when a template lists a folder inside it. 2.1
   called that folder hidden.
 - The custom-folders group and its sheet are new. They reach folders the tree can't show: one
@@ -67,7 +70,9 @@ is waiting** (it needs the control centre's plan check and the owner's OK to ins
 
 All other lines are the 2.1 WebUI's, or the addendum's.
 
-- System providers: "Follow Isola Engine"; "Not available with Isola Engine yet". From engine
+- System providers: "Follow Isola Engine"; "Not available with Isola Engine yet"; the filter
+  notes "Applies after a reboot", "Filter couldn't start", "Filter turned off", "Filter stopped
+  after crashes", "Media Storage is on the DenyList", "Not applied". From engine
   ADR-0008 D2: "They see only this app's files and allowed folders".
 - Custom folders: "Custom folders", "Add folder", "Add folder" / "Rename folder" (sheet
   titles), "Folder in real storage", "<path> removed", "<a> renamed to <b>".

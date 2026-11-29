@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.nongfsq.isola.R
 import io.github.nongfsq.isola.core.access.AccessFile
+import io.github.nongfsq.isola.core.access.FilterNote
 import io.github.nongfsq.isola.core.access.ProviderMode
 import io.github.nongfsq.isola.core.access.ProvidersSupport
 import io.github.nongfsq.isola.core.access.SystemProviders
@@ -98,6 +99,8 @@ data class AppPageUi(
     val exports: List<String> = emptyList(),
     val providers: ProviderMode = ProviderMode.DEFAULT,
     val providersSupport: ProvidersSupport = ProvidersSupport.STORAGE_ISOLATION,
+    /** On the engine: why its MediaStore filter doesn't apply [providers] yet (CONTROL-API §3a). */
+    val providersNote: FilterNote = FilterNote.NONE,
     val status: PageStatus = PageStatus(),
 )
 
@@ -213,6 +216,8 @@ class AppPageViewModel(
         val rule = file?.rule(ruleName)
         val on = rule?.enabled == true
         val permission = installed?.let { permissionOf(it, m) }
+        val providers = file?.let { AccessFile.providers(it, ruleName) } ?: ProviderMode.DEFAULT
+        val support = SystemProviders.support(s.backend?.kind ?: s.backendKind, s.engine)
         return AppPageUi(
             pkg = pkg,
             name = installed?.label ?: pkg,
@@ -227,8 +232,16 @@ class AppPageViewModel(
             live = l.takeIf { on },
             sees = if (rule != null) FolderText.sees(app.resources, file.templates, rule.mount) else "",
             exports = file?.let { f -> AccessFile.exports(f, ruleName).map { it.source } }.orEmpty(),
-            providers = file?.let { AccessFile.providers(it, ruleName) } ?: ProviderMode.DEFAULT,
-            providersSupport = SystemProviders.support(s.backend?.kind ?: s.backendKind, s.engine),
+            providers = providers,
+            providersSupport = support,
+            providersNote =
+                if (support ==
+                    ProvidersSupport.ENGINE
+                ) {
+                    SystemProviders.note(s.engine?.mediastore, providers)
+                } else {
+                    FilterNote.NONE
+                },
             status = PageStatus.of(s),
         )
     }
