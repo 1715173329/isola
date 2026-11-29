@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-11-29 — NA1.a, NA1.b and NA1.c merged
+- NA1.a (`19e4e22`): `sirm.sh commit`, `sirm-contract.md`, ADR-0002, write tests in check.sh. NA1.c (`3a9e768`): the android/ Gradle project and `:core` (48 JVM tests, JSON round-trip byte-identical, api=1 parser), no-INTERNET check, lint floor. check.sh passes on merged main. Local only, not pushed. Not checked: `commit` on the AVD (queued), the app on a device.
+- NA1.b merged (`901662f`, accepted `b0e0774`; owner took every Q1–Q6 default). The owner allowed NA1.d's temporary Magisk policy row on the AVD. Next: NA1.a and NA1.d AVD sittings behind engine R4a; NA2 starting (owner's go).
+
+## 2026-11-29 — S5 and W0 merged; native wave 1 running
+- S5 (`64e05f3`): `sirm.sh loaded` survives logcat rotation through a PID+SHA cache, else reports `CONFIG_LOADED=unknown` with `LOADED_SOURCE`; tests/sirm 59/59, check.sh passes. W0 (`36266af`): native stack rules in AGENTS.md, profile re-verified, docs/architecture/README.md. Local only, not pushed. Not checked: S5 on a device.
+- Running: NA1.a (sirm contract, `commit`), NA1.b (design addendum, needs the owner's sign-off), NA1.c (Gradle core, after NA1.a), NA1.d (RootService probe on the AVD); engine R4a and R4b. Next: 2.1 final after the soak, with the owner's go for push and tag.
+
 ## 2026-11-29 — R6 done: Isola's WebUI on the engine, on the Pixel
 - Isola v2.1.0-rc1 (version bump uncommitted on `release/2.1.0-rc1`) runs on the Pixel with Isola Engine: `sirm.sh status` reports `BACKEND=engine`, and the Engine sheet shows "18/18 loaded". Evidence: `docs/evidence/R6-engine-webui-2026-11-29.md`. Not checked: Reload rules, rule edits on the engine path. Next: the soak ends, then the owner confirms P6, then 2.1.
 
