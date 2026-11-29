@@ -113,7 +113,7 @@ Each: selection · why · rejected · revisit when.
   | `commit(expectedSha, bytes, restart, stopPkgs)` | Runs the bundled `sirm.sh commit`, which does the stage, SHA check, backup, temp-plus-rename, mode, label, then reload or restart, then force-stop, in **one** process |
   | `legacy(cmd)` | Storage Isolation path: runs `sirm.sh status`, `restart`, `loaded` or `mounts` unchanged |
   | `listDirs(path, depth)` | Folder tree for S3–S6, by direct file I/O |
-  | `backups()` / `readBackup(name)` / `restore(name, sha)` | Lists backups with their contents in one Binder call. Restore goes through `sirm.sh restore` |
+  | `backups()` / `readBackup(name)` / `restore(name, sha)` | Lists backups with their contents in one Binder call. Restore goes through `sirm.sh restore`; for the app, ADR-0002 Amendment 1 supersedes this: the backup is written through the `RuleWriter` |
   | `mounts(pkgs)` | `isolad mounts`, or reads `/proc/<pid>/mountinfo` directly on the legacy path |
   | `manageStorageOps()` | The `MANAGE_EXTERNAL_STORAGE` app-op for every package, via `AppOpsManager` as root. Falls back to the `appops` CLI |
 

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.nongfsq.isola.core.root.RootUnavailableException
 import io.github.nongfsq.isola.core.rules.ExportRule
 import io.github.nongfsq.isola.core.rules.RuleFile
 import io.github.nongfsq.isola.feature.inLightAndDark
@@ -148,6 +149,26 @@ class ExportsScreensTest {
         compose.onNodeWithText("Reader already sees the real Pictures. Not needed.").assertExists()
         compose.onNode(hasText("Save") and hasClickAction()).assertIsEnabled().performClick()
         assertEquals("Download" to "Pictures", saved)
+    }
+
+    @Test
+    fun aLostRootProcessShowsNoFolders() {
+        val dead =
+            FolderSource { _, _ ->
+                throw RootUnavailableException(RootUnavailableException.Reason.FAILED, "the root service died")
+            }
+        compose.inLightAndDark(
+            {
+                ExportEditorContent(
+                    EditorInput(file, "com.example.reader", "Reader", listOf(PRIVATE_ROOT), dead),
+                    {},
+                    { _, _ -> },
+                )
+            },
+        ) { compose.onNodeWithText("To (real)").assertExists() }
+        compose.onNodeWithText("To (real)").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("No folders.").assertExists()
     }
 
     private companion object {

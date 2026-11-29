@@ -51,6 +51,9 @@ Each: selection · why · rejected · revisit when.
     run. NA2 picks the directory.
   - `restore` goes through `sirm.sh restore`. The engine and legacy calls follow
     ADR-0001's root service table.
+    For the app, Amendment 1 supersedes this: `restore` keeps `sirm.sh restore`'s path
+    checks and writes the backup's bytes through the `RuleWriter`, with its SHA check and
+    backup first (NA3.c; [`root-service.md`](root-service.md)).
 - **Why.** The data-safety rules live in one implementation, which the host tests
   check (`tests/sirm/`), the WebUI uses, and `adb` users use. Java can't set the
   SELinux label without `chcon` or xattr calls, so a Kotlin writer would still
