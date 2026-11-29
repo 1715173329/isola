@@ -15,13 +15,15 @@ import java.io.IOException
 class IsolaRootService : RootService() {
     override fun onBind(intent: Intent): IBinder {
         val script = ScriptInstaller(assets)::verifiedPath
-        return RootImpl(RootOps(script, socket = LocalEngineSocket()))
+        val ops = RootOps(script, socket = LocalEngineSocket())
+        return RootImpl(ops, ServerOps(ops, script))
     }
 }
 
 /** The Binder object: [IIsolaRoot] over [RootOps], which holds the logic (and its tests). */
 internal class RootImpl(
     private val ops: RootOps,
+    private val server: ServerOps,
 ) : IIsolaRoot.Stub() {
     override fun version(): Int = IIsolaRoot.VERSION
 
@@ -35,6 +37,20 @@ internal class RootImpl(
     ): CommitResult = ops.commit(expectedSha, bytes)
 
     override fun reload(expectedRules: Int): ExecResult = ops.reload(expectedRules)
+
+    // Version 2 (NA3.c): the server sheet, backups and diagnostics.
+    override fun legacy(): ExecResult = server.legacy()
+
+    override fun backups(): BackupsBlob = server.backups()
+
+    override fun restore(
+        file: String,
+        expectedSha: String,
+    ): CommitResult = server.restore(file, expectedSha)
+
+    override fun mounts(pkgs: Array<String>): ExecResult = server.mounts(pkgs.toList())
+
+    override fun diagnostics(): String = server.diagnostics()
 }
 
 /** Where the root service looks. Tests point it at a temp directory. */
@@ -45,8 +61,13 @@ internal data class RootPaths(
     /** Storage Isolation's data dir, for `.server_version`. */
     val siDir: File = File("/data/adb/storage-isolation"),
     val proc: File = File("/proc"),
+    /** Isola's data dir (sirm-contract §1), for `backups/`. */
+    val dataDir: File = File("/data/adb/storage_isolation_rule_manager"),
+    /** Storage Isolation's Zygisk module, for its version in diagnostics. */
+    val zygiskDir: File = File("/data/adb/modules/zygisk-storage-isolation"),
 ) {
     val isolad: File get() = File(engineDir, "bin/isolad")
+    val backupDir: File get() = File(dataDir, "backups")
 }
 
 /**

@@ -10,11 +10,13 @@ import android.util.Log
 import com.topjohnwu.superuser.NoShellException
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ipc.RootService
+import io.github.nongfsq.isola.core.backup.BackupList
 import io.github.nongfsq.isola.core.root.EngineCommand
 import io.github.nongfsq.isola.core.root.ExecOutput
 import io.github.nongfsq.isola.core.root.RootGateway
 import io.github.nongfsq.isola.core.root.RootRead
 import io.github.nongfsq.isola.core.root.RootUnavailableException
+import io.github.nongfsq.isola.core.root.ServerGateway
 import io.github.nongfsq.isola.core.sirm.CommitOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,10 +50,12 @@ sealed interface RootState {
  * made before the service is ready wait for it, and fail with [RootUnavailableException]
  * when root is denied or the service doesn't come up.
  */
+@Suppress("TooManyFunctions") // One Binder client: one small function per AIDL call, plus binding.
 class RootConnection(
     private val context: Context,
     private val scope: CoroutineScope,
-) : RootGateway {
+) : RootGateway,
+    ServerGateway {
     private val mutableState = MutableStateFlow<RootState>(RootState.Connecting)
     val state: StateFlow<RootState> = mutableState.asStateFlow()
 
@@ -161,6 +165,20 @@ class RootConnection(
 
     override suspend fun reload(expectedRules: Int): ExecOutput =
         call("reload", { it.micros }) { it.reload(expectedRules).toOutput() }
+
+    override suspend fun legacy(): ExecOutput = call("legacy", { it.micros }) { it.legacy().toOutput() }
+
+    override suspend fun backups(): BackupList = call("backups", { it.micros }) { it.backups() }.toList()
+
+    override suspend fun restore(
+        path: String,
+        expectedSha: String,
+    ): CommitOutcome = call("restore", { it.micros }) { it.restore(path, expectedSha) }.toOutcome()
+
+    override suspend fun mounts(pkgs: List<String>): ExecOutput =
+        call("mounts", { it.micros }) { it.mounts(pkgs.toTypedArray()).toOutput() }
+
+    override suspend fun diagnostics(): String = call("diagnostics", { 0L }) { it.diagnostics() }
 
     companion object {
         /** Logcat tag of the per-call timings: `<call> app_us=<n> root_us=<n>`. */
