@@ -6,6 +6,9 @@
 # install stages the new module in modules_update/ and rewrites modules/<id>/module.prop
 # and its flags, so the script snapshots modules/<id> first and restores it byte for
 # byte. No reboot. The AVD has no Storage Isolation rule file; nothing reads a real one.
+# Every comparison after cleanup prints a diff when it differs, and the script then
+# stops: no further repair. Before it releases the lock it waits for $RELEASE_FILE
+# (default: na4b.release next to $OUT_LOG) so the results can be reported first.
 # Usage: docs/evidence/na4b-packaging-2026-11-29.sh dist/Isola-<version>.zip
 set -uo pipefail
 S=emulator-5556
@@ -13,6 +16,7 @@ ID=storage_isolation_rule_manager
 PKG=io.github.nongfsq.isola
 ZIP=${1:?usage: $0 <module zip>}
 T=/data/local/tmp/na4b
+RELEASE_FILE=${RELEASE_FILE:-${TMPDIR:-/tmp}/na4b.release}
 # shellcheck source=/dev/null
 . "$HOME/Github/isola-engine/scripts/lib/emu-lock.sh"
 emu_lock "$S" 600 || exit 75
@@ -38,6 +42,13 @@ r "cp $LIVE/module.prop $T/module.prop.orig 2>/dev/null"
 flags_before=$(r "cd $LIVE 2>/dev/null && ls -d update disable remove 2>/dev/null | xargs echo" | tr -d '\r')
 live_before=$(tree "$LIVE")
 data_before=$(tree "$DATA")
+ENGINE=/data/adb/modules/isola_engine
+RULES=/data/adb/storage-isolation/configuration.json
+rules_sha() { r "sha256sum $RULES 2>/dev/null || echo absent" | tr -d '\r'; }
+engine_before=$(tree "$ENGINE")
+rules_before=$(rules_sha)
+echo "rule file: $rules_before"
+echo "isola_engine: $(printf '%s\n' "$engine_before" | grep -c .) lines of listing and hashes"
 had_live=$(r "ls -d $LIVE 2>/dev/null" | tr -d '\r')
 had_data=$(r "ls -d $DATA 2>/dev/null" | tr -d '\r')
 echo "data dir before: ${had_data:-none}"
@@ -83,11 +94,34 @@ else
   r "rm -rf $LIVE"
 fi
 [ -n "$had_data" ] || r "rm -rf $DATA"
-echo "app gone: $(res test -z "$(app_code)")"
-echo "nothing staged: $(res test -z "$(r "ls -d $MOD 2>/dev/null")")"
-echo "modules/$ID as found (names, modes, owners, labels, sha256): $(res test "$(tree "$LIVE")" = "$live_before")"
-echo "data dir as found: $(res test "$(tree "$DATA")" = "$data_before")"
-a shell "rm -rf $T"
-echo "temp dir gone: $(res test -z "$(a shell "ls -d $T 2>/dev/null")")"
+drift=0
+same() { # same <name> <before> <after>: PASS, or the diff and drift=1
+  if [ "$2" = "$3" ]; then
+    echo "$1: PASS"
+  else
+    echo "$1: DIFFERS"
+    diff <(printf '%s\n' "$2") <(printf '%s\n' "$3")
+    drift=1
+  fi
+}
+echo "-- comparisons after cleanup"
+same "app gone" "" "$(app_code)"
+same "nothing staged" "" "$(r "ls -d $MOD 2>/dev/null" | tr -d '\r')"
+same "modules/$ID as found (names, modes, owners, labels, sha256)" "$live_before" "$(tree "$LIVE")"
+same "data dir as found" "$data_before" "$(tree "$DATA")"
+same "modules/isola_engine as found" "$engine_before" "$(tree "$ENGINE")"
+same "rule file sha256 as found" "$rules_before" "$(rules_sha)"
+if [ "$drift" -eq 0 ]; then
+  a shell "rm -rf $T"
+  same "temp dir gone" "" "$(a shell "ls -d $T 2>/dev/null" | tr -d '\r')"
+else
+  echo "STOP: state differs from the baseline; no further repair. $T kept for inspection."
+fi
 echo "active module: $(r "sed -n s/^version=//p $LIVE/module.prop 2>/dev/null" | tr -d '\r') ($(r "ls -A $LIVE 2>/dev/null | xargs echo" | tr -d '\r'))"
 echo "boot_completed: $(a shell getprop sys.boot_completed | tr -d '\r')"
+echo "WAITING: lock held until $RELEASE_FILE exists (15 min at most)"
+i=0
+while [ ! -e "$RELEASE_FILE" ] && [ "$i" -lt 180 ]; do sleep 5; i=$((i + 1)); done
+rm -f "$RELEASE_FILE"
+echo "RELEASED"
+exit "$drift"
