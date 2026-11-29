@@ -81,7 +81,7 @@ strings). **Ours** gives the priority:
 | A2 | Pause a rule without deleting it | ✓ (enabled flag) | **P1** | |
 | A3 | Shared-UID groups (one rule covers several apps) | ✓ | **P1** (done) | Show the group members up front |
 | A4 | Multi-user and work profile (`user_id`) | ✓ (Settings → Multi-user) | **P2** | One switch per profile on the same app page |
-| A5 | App list filters and sort: system apps, disabled apps, apps without storage permission, verified apps; sort by name, install, update or last access time | ✓ | **P1**: search, system apps, sort. **P2**: the rest. | Show storage-permission status next to the switch (NONE / RD-ONLY / RW) so users know if isolation even matters |
+| A5 | App list filters and sort: system apps, disabled apps, apps without storage permission, verified apps; sort by name, install, update or last access time | ✓ | **P1**: search, system apps, sort. **P2**: the rest. "Verified apps" means scoped-storage apps (decision 5). | Show storage-permission status next to the switch (NONE / RD-ONLY / RW) so users know if isolation even matters |
 | A6 | Warnings: app has no storage permission, critical system app, Magisk DenyList | ✓ | **P1** | Shown inline, one line each, not as dialogs |
 | A7 | Apply the same settings to many apps at once ("Apply to…") | ✓ | **P2** | Multi-select in the list, then apply a template or a whole rule |
 
@@ -291,3 +291,11 @@ beyond the strings and change how we design.
 2. A4 multi-user stays in 2.x.
 3. F6 needs no settings: the official app shows these protections as always on.
 4. Licence: MIT.
+5. A5 "verified apps" (owner, 2026-11-29): Isola reads it as **scoped-storage apps**.
+   These are apps that target API 30 or later and don't hold All-files access. Android
+   itself keeps them from scattering files across shared storage. Isola works this out
+   offline from PackageManager data (`ListModels.scoped` in the native app).
+   - This replaces Storage Isolation's meaning, which comes from its online rules. That
+     meaning needs the network (C4).
+   - The filter menu shows these apps by default. Its *Scoped-storage apps* switch hides
+     them.
