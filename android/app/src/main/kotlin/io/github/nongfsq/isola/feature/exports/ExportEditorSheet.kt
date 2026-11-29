@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.nongfsq.isola.R
+import io.github.nongfsq.isola.core.root.RootUnavailableException
 import io.github.nongfsq.isola.core.rules.ExportEditor
 import io.github.nongfsq.isola.core.rules.RuleFile
 import io.github.nongfsq.isola.ui.components.IsolaLayout
@@ -210,7 +211,15 @@ private fun FolderList(
     onPick: (String) -> Unit,
 ) {
     var items by remember { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(Unit) { items = load() }
+    LaunchedEffect(Unit) {
+        // A lost root process reads as no folders; the sheet stays usable and can be closed.
+        items =
+            try {
+                load()
+            } catch (_: RootUnavailableException) {
+                emptyList()
+            }
+    }
     val list = items
     Surface(shape = IsolaShapes.Tile, color = IsolaTheme.colors.group, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 4.dp)) {
