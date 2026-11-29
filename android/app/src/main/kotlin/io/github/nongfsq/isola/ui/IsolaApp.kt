@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import io.github.nongfsq.isola.data.RulesPhase
 import io.github.nongfsq.isola.ui.components.FullScreenState
 import io.github.nongfsq.isola.ui.components.IsolaSnackbarHost
 import io.github.nongfsq.isola.ui.components.IsolaSnackbarState
+import io.github.nongfsq.isola.ui.components.LocalIconSource
 import io.github.nongfsq.isola.ui.components.SnackbarMessage
 import io.github.nongfsq.isola.ui.nav.IsolaNavHost
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
@@ -63,7 +65,7 @@ fun IsolaApp(container: AppContainer) {
             }
 
             else -> {
-                IsolaNavHost(container)
+                CompositionLocalProvider(LocalIconSource provides container.icons) { IsolaNavHost(container) }
             }
         }
         IsolaSnackbarHost(

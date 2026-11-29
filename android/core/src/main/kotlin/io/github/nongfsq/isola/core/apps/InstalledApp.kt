@@ -28,7 +28,8 @@ public enum class StorageKind {
 
 /**
  * One installed package for user 0, as PackageManager reports it in the app process.
- * [label] can be the package name until the real label has loaded.
+ * [label] can be the package name until the real label has loaded. [enabled] is false for
+ * a package the user or the system disabled (`ApplicationInfo.enabled`).
  */
 public data class InstalledApp(
     val pkg: String,
@@ -40,6 +41,7 @@ public data class InstalledApp(
     val grants: Set<StorageGrant>,
     val firstInstall: Long,
     val lastUpdate: Long,
+    val enabled: Boolean = true,
 ) {
     /** The rule's `package_name`: `shared-<sharedUserId>` for a shared-UID app (A3). */
     val ruleName: String get() = sharedUserId?.let { "$SHARED_PREFIX$it" } ?: pkg

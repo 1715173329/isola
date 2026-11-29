@@ -47,6 +47,7 @@ public class Snapshot(
                 out.writeInt(app.grants.fold(0) { acc, g -> acc or (1 shl g.ordinal) })
                 out.writeLong(app.firstInstall)
                 out.writeLong(app.lastUpdate)
+                out.writeBoolean(app.enabled)
             }
         }
         return bytes.toByteArray()
@@ -54,14 +55,17 @@ public class Snapshot(
 
     public companion object {
         private const val MAGIC = 0x49534E50 // "ISNP"
-        private const val VERSION = 1
+        private const val VERSION = 2
+
+        /** Version 1 had no `enabled` flag; it still decodes, with every app enabled. */
+        private const val VERSION_1 = 1
         private const val APP_BYTES_GUESS = 96
 
         /** Caps that reject a corrupt length before it allocates. */
         private const val MAX_RULES = 16 * 1024 * 1024
         private const val MAX_APPS = 100_000
 
-        /** Decodes [bytes], or returns null for anything that isn't a version-1 snapshot. */
+        /** Decodes [bytes], or returns null for anything that isn't a version-1 or version-2 snapshot. */
         public fun decode(bytes: ByteArray): Snapshot? =
             try {
                 DataInputStream(ByteArrayInputStream(bytes)).use { read(it) }
@@ -72,7 +76,9 @@ public class Snapshot(
             }
 
         private fun read(input: DataInputStream): Snapshot? {
-            if (input.readInt() != MAGIC || input.readInt() != VERSION) return null
+            if (input.readInt() != MAGIC) return null
+            val version = input.readInt()
+            require(version == VERSION || version == VERSION_1) { "version" }
             val savedAt = input.readLong()
             val sha = input.readUTF()
             val size = input.readInt()
@@ -81,12 +87,15 @@ public class Snapshot(
             val backend = input.readUTF().takeIf { it.isNotEmpty() }?.let { BackendKind.valueOf(it) }
             val count = input.readInt()
             require(count in 0..MAX_APPS) { "app count" }
-            val apps = List(count) { readApp(input) }
+            val apps = List(count) { readApp(input, version) }
             if (input.read() != -1) return null
             return Snapshot(savedAt, rules, sha, backend, apps)
         }
 
-        private fun readApp(input: DataInputStream): InstalledApp {
+        private fun readApp(
+            input: DataInputStream,
+            version: Int,
+        ): InstalledApp {
             val pkg = input.readUTF()
             val label = input.readUTF()
             val uid = input.readInt()
@@ -95,7 +104,10 @@ public class Snapshot(
             val targetSdk = input.readInt()
             val mask = input.readInt()
             val grants = StorageGrant.entries.filterTo(HashSet()) { mask and (1 shl it.ordinal) != 0 }
-            return InstalledApp(pkg, label, uid, shared, system, targetSdk, grants, input.readLong(), input.readLong())
+            val firstInstall = input.readLong()
+            val lastUpdate = input.readLong()
+            val enabled = version == VERSION_1 || input.readBoolean()
+            return InstalledApp(pkg, label, uid, shared, system, targetSdk, grants, firstInstall, lastUpdate, enabled)
         }
     }
 }

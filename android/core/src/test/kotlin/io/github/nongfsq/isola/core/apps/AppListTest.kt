@@ -47,6 +47,21 @@ class AppListTest {
     }
 
     @Test
+    fun `a shared-UID group is a system row only when every member is a system app`() {
+        val mixed =
+            listOf(
+                app("com.example.kit.core", "Kit core", system = true, shared = "com.example.kit"),
+                app("com.example.kit.ui", "Kit", shared = "com.example.kit"),
+                app("com.example.os.a", "OS A", system = true, shared = "com.example.os"),
+                app("com.example.os.b", "OS B", system = true, shared = "com.example.os"),
+            )
+        val shown = AppList.rows(mixed, null, showSystem = false)
+        assertEquals(listOf("Kit + Kit core"), shown.map { it.label })
+        assertEquals(false, shown.single().system)
+        assertEquals("com.example.kit.core", shown.single().key)
+    }
+
+    @Test
     fun `notes follow the 2_1 rules`() {
         assertEquals(
             RowNote.Sees(listOf("Photos", "Ebooks"), listOf("Books", "Comics"), exports = 1),
@@ -62,8 +77,12 @@ class AppListTest {
 
     @Test
     fun `shared-UID apps share one rule, counted once`() {
-        assertEquals("shared-com.example.suite", row("com.example.suite.a").ruleName)
-        assertTrue(row("com.example.suite.b").isolated)
+        val suite = row("com.example.suite.a")
+        assertEquals("shared-com.example.suite", suite.ruleName)
+        assertTrue(suite.isolated)
+        assertEquals("Suite A + Suite B", suite.label)
+        assertEquals(listOf("com.example.suite.a", "com.example.suite.b"), suite.apps.map { it.pkg })
+        assertTrue(rows.none { it.key == "com.example.suite.b" })
         assertEquals("Suite A + Suite B", AppList.ruleLabel("shared-com.example.suite", apps))
         assertEquals("Reader", AppList.ruleLabel("com.example.reader", apps))
         assertEquals("com.example.removed", AppList.ruleLabel("com.example.removed", apps))
@@ -75,7 +94,7 @@ class AppListTest {
     fun `sorting ignores case and puts installed apps first`() {
         val sorted = AppList.sorted(rows).map { it.label }
         assertEquals(
-            listOf("Camera", "Isolated system", "notes", "Reader", "Suite A", "Suite B", "com.example.removed"),
+            listOf("Camera", "Isolated system", "notes", "Reader", "Suite A + Suite B", "com.example.removed"),
             sorted,
         )
     }
@@ -94,7 +113,12 @@ class AppListTest {
     @Test
     fun `a search is one flat list over label and package`() {
         val model = AppList.model(rows, AppList.settle(rows), "  SUITE ")
-        assertEquals(listOf("Suite A", "Suite B"), model.search?.map { it.label })
+        assertEquals(listOf("Suite A + Suite B"), model.search?.map { it.label })
+        // A member's package matches too, though the row's key is the first member's.
+        assertEquals(
+            listOf("com.example.suite.a"),
+            AppList.model(rows, emptySet(), "suite.b").search?.map { it.key },
+        )
         assertTrue(model.isolated.isEmpty() && model.apps.isEmpty())
         assertEquals(
             listOf("com.example.camera"),

@@ -1,11 +1,18 @@
 package io.github.nongfsq.isola.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.nongfsq.isola.core.apps.AppList
 import io.github.nongfsq.isola.core.apps.AppRow
@@ -13,10 +20,14 @@ import io.github.nongfsq.isola.core.apps.InstalledApp
 import io.github.nongfsq.isola.core.apps.StorageGrant
 import io.github.nongfsq.isola.core.rules.RuleFile
 import io.github.nongfsq.isola.core.sirm.BackendCondition
+import io.github.nongfsq.isola.feature.list.FilterItems
 import io.github.nongfsq.isola.feature.list.ListActions
 import io.github.nongfsq.isola.feature.list.ListContent
 import io.github.nongfsq.isola.feature.list.ListContentScreen
+import io.github.nongfsq.isola.feature.list.ListModels
+import io.github.nongfsq.isola.feature.list.ListOptions
 import io.github.nongfsq.isola.feature.list.ListUi
+import io.github.nongfsq.isola.feature.list.SortOrder
 import io.github.nongfsq.isola.ui.components.PillState
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
 import org.junit.Assert.assertEquals
@@ -56,12 +67,16 @@ class ListScreenTest {
     private fun ui(
         query: String = "",
         rulesFile: RuleFile = file,
+        options: ListOptions = ListOptions(),
+        fresh: Set<String> = emptySet(),
     ): ListUi {
-        val rows = AppList.rows(apps, rulesFile, showSystem = false)
+        val rows = AppList.rows(apps, rulesFile, showSystem = true)
+        val settled = ListModels.settle(rows, fresh)
         return ListUi(
-            ListContent.Rows(AppList.model(rows, AppList.settle(rows), query), rows),
+            ListContent.Rows(ListModels.build(rows, settled, query, options), settled),
             pill = null,
             query = query,
+            options = options,
         )
     }
 
