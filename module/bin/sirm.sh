@@ -45,7 +45,193 @@ server_pid() {
   pidof "$SERVER" 2>/dev/null | cut -d' ' -f1
 }
 
+# ---- Isola Engine (isolad control API 1) ----------------------------------
+# When the engine module is installed and enabled, status, restart, loaded and
+# mounts come from `isolad` (spec: isola-engine docs/architecture/CONTROL-API.md)
+# instead of pidof and logcat. Without it, the Storage Isolation path below is
+# unchanged. The engine's output keys add BACKEND=engine and ENGINE_*/RULES_*/
+# HOST_* and keep the old keys (SERVER_PID, CONFIG_LOADED, ADDED, MOUNT).
+
+ENGINE_DIR=/data/adb/modules/isola_engine
+ISOLAD=$ENGINE_DIR/bin/isolad
+ENGINE_API_OK=1
+
+engine_installed() {
+  [ -x "$ISOLAD" ] && [ ! -e "$ENGINE_DIR/disable" ] && [ ! -e "$ENGINE_DIR/remove" ]
+}
+
+# value of <key> in the first record of kind <kind>, from stdin
+rec_val() {
+  awk -v kind="$1" -v key="$2=" '
+    $1 == kind { for (i = 2; i <= NF; i++) if (index($i, key) == 1) { print substr($i, length(key) + 1); exit } }'
+}
+
+# Sets EAPI and EVERSION from `isolad version`; returns 0 only for a supported api.
+engine_probe() {
+  v=$("$ISOLAD" version 2>/dev/null)
+  EAPI=$(printf '%s\n' "$v" | rec_val isolad api)
+  EVERSION=$(printf '%s\n' "$v" | rec_val isolad version)
+  [ "$EAPI" = "$ENGINE_API_OK" ]
+}
+
+# isolad <args>: stdout in $EOUT, exit code in $ERC, error record decoded in $ECODE/$EMSG.
+engine_call() {
+  ensure_dirs
+  ef=$DATA_DIR/isolad.err.$$
+  EOUT=$("$ISOLAD" "$@" 2>"$ef")
+  ERC=$?
+  ECODE=$(rec_val error code < "$ef" 2>/dev/null)
+  EMSG=$(rec_val error message < "$ef" 2>/dev/null | pct_ascii)
+  rm -f "$ef"
+  # a reply that does not end with `end` is not a reply
+  if [ "$ERC" = 0 ] && [ "$(printf '%s\n' "$EOUT" | tail -n 1)" != end ]; then
+    ERC=4
+    ECODE=truncated
+  fi
+}
+
+# Decode %XX for printable ASCII other than % itself; anything else stays encoded.
+pct_ascii() {
+  awk '
+    function hex(c) { return index("0123456789ABCDEF", c) - 1 }
+    {
+      s = $0; out = ""
+      while (match(s, /%[0-9A-F][0-9A-F]/)) {
+        n = hex(substr(s, RSTART + 1, 1)) * 16 + hex(substr(s, RSTART + 2, 1))
+        out = out substr(s, 1, RSTART - 1) ((n >= 32 && n < 127 && n != 37) ? sprintf("%c", n) : substr(s, RSTART, 3))
+        s = substr(s, RSTART + 3)
+      }
+      print out s
+    }'
+}
+
+# KEY=value lines for the isolad/engine/rules/packages/host records on stdin.
+engine_summary() {
+  awk '
+    function v(k,   i) { for (i = 2; i <= NF; i++) if (index($i, k "=") == 1) return substr($i, length(k) + 2); return "" }
+    $1 == "engine" { print "SERVER_PID=" v("pid") }
+    $1 == "rules" {
+      print "RULES_STATE=" v("state"); print "RULES_TOTAL=" v("total"); print "RULES_ENABLED=" v("enabled")
+      print "RULES_ACTIVE=" v("active"); print "RULES_WATCHING=" v("watching")
+      if (v("error") != "-") print "RULES_ERROR=" v("error")
+    }
+    $1 == "host" { print "HOST_ROOT=" v("root"); print "HOST_ZYGISK=" v("zygisk"); print "HOST_DENYLIST=" v("denylist") }'
+}
+
+# What the engine loaded, from `isolad rules` or `reload` output on stdin:
+#   CONFIG_LOADED=1|0           rules state=ok
+#   RULE=<user>:<pkg> <enabled 1|0> <state> <reason>   every rule record, in file order
+#   ADDED=<user>:<pkg> true     rule records with state=active
+#   OBSERVER=<user>:<pkg> <source>  observer records with state=watching
+#   SERVER_ERROR=<text>         rules error and warning records
+engine_report() {
+  awk '
+    function v(k,   i) { for (i = 2; i <= NF; i++) if (index($i, k "=") == 1) return substr($i, length(k) + 2); return "" }
+    $1 == "rules" { print "CONFIG_LOADED=" (v("state") == "ok" ? 1 : 0) }
+    $1 == "rule" {
+      k = v("user") ":" v("pkg")
+      print "RULE=" k " " v("enabled") " " v("state") " " v("reason")
+      if (v("state") == "active") print "ADDED=" k " true"
+    }
+    $1 == "observer" && v("state") == "watching" { print "OBSERVER=" v("user") ":" v("pkg") " " v("source") }
+    $1 == "warning" { print "SERVER_ERROR=" v("message") }' | pct_ascii
+}
+
+# One ERROR line for a failed isolad call.
+engine_die() {
+  case "$ERC" in
+    3) die "Isola Engine is not running" ;;
+    6) die "Isola Engine refused to start: ${EMSG:-Storage Isolation is active}" ;;
+    *) die "Isola Engine: ${ECODE:-exit $ERC}${EMSG:+: $EMSG}" ;;
+  esac
+}
+
+engine_status() {
+  echo "BACKEND=engine"
+  if ! engine_probe; then
+    echo "ENGINE_STATE=unsupported"
+    echo "ENGINE_API=$EAPI"
+    echo "ENGINE_VERSION=$EVERSION"
+    echo "SERVER_PID="
+    return 0
+  fi
+  echo "ENGINE_API=$EAPI"
+  echo "ENGINE_VERSION=$EVERSION"
+  engine_call status
+  case "$ERC" in
+    0) echo "ENGINE_STATE=running"; printf '%s\n' "$EOUT" | engine_summary | pct_ascii ;;
+    3) echo "ENGINE_STATE=stopped"; echo "SERVER_PID=" ;;
+    6) echo "ENGINE_STATE=refused"; echo "ENGINE_DETAIL=$EMSG"; echo "SERVER_PID=" ;;
+    *) echo "ENGINE_STATE=error"; echo "ENGINE_DETAIL=${ECODE:-exit $ERC}${EMSG:+: $EMSG}"; echo "SERVER_PID=" ;;
+  esac
+}
+
+# restart under the engine: start isolad if it is not running, then reload.
+engine_restart() {
+  echo "BACKEND=engine"
+  engine_probe || die "Isola Engine API ${EAPI:-?} is not supported by this Isola"
+  engine_call status
+  old=
+  [ "$ERC" = 0 ] && old=$(printf '%s\n' "$EOUT" | rec_val engine pid)
+  echo "OLD_PID=$old"
+  if [ "$ERC" = 3 ]; then
+    # same start as the engine's service.sh
+    setsid "$ISOLAD" daemon </dev/null >/dev/null 2>&1 &
+    i=0
+    while [ $i -lt 50 ]; do
+      sleep 0.2
+      engine_call status
+      [ "$ERC" = 3 ] || break
+      i=$((i + 1))
+    done
+  fi
+  [ "$ERC" = 0 ] || engine_die
+  engine_call reload
+  [ "$ERC" = 0 ] || engine_die
+  echo "NEW_PID=$(printf '%s\n' "$EOUT" | rec_val engine pid)"
+  printf '%s\n' "$EOUT" | engine_summary | pct_ascii | grep -v '^SERVER_PID='
+  printf '%s\n' "$EOUT" | engine_report
+  echo "OK=1"
+}
+
+engine_loaded() {
+  echo "BACKEND=engine"
+  if ! engine_probe; then echo "SERVER_PID="; return 0; fi
+  engine_call rules
+  if [ "$ERC" != 0 ]; then echo "SERVER_PID="; return 0; fi
+  printf '%s\n' "$EOUT" | engine_summary | pct_ascii
+  printf '%s\n' "$EOUT" | engine_report
+}
+
+# MOUNT=<pkg> <pid> <root> <state> from the primary=1 records (the view apps use).
+# Falls back to reading mountinfo directly when isolad cannot answer.
+engine_mounts() {
+  pk=
+  for p in "$@"; do
+    if valid_pkg "$p"; then pk="$pk $p"; else echo "SKIP=$p"; fi
+  done
+  [ -n "$pk" ] || return 0
+  # shellcheck disable=SC2086  # package names are validated, split on purpose
+  if engine_probe && { engine_call mounts $pk; [ "$ERC" = 0 ]; }; then
+    printf '%s\n' "$EOUT" | awk '
+      function v(k,   i) { for (i = 2; i <= NF; i++) if (index($i, k "=") == 1) return substr($i, length(k) + 2); return "" }
+      $1 == "mount" && v("primary") == "1" && v("pid") != "-" { print "MOUNT=" v("pkg") " " v("pid") " " v("root") " " v("state") }'
+    return 0
+  fi
+  # shellcheck disable=SC2086
+  proc_mounts $pk
+}
+
 cmd_status() {
+  if engine_installed; then
+    echo "CONFIG_EXISTS=$([ -f "$CONFIG" ] && echo 1 || echo 0)"
+    echo "CONFIG_SHA=$(sha_of "$CONFIG")"
+    engine_status
+    echo "SDK=$(getprop ro.build.version.sdk)"
+    echo "NOTIFY=$(setting notify 1)"
+    echo "WATCH_PID=$(watch_pid)"
+    return 0
+  fi
   echo "CONFIG_EXISTS=$([ -f "$CONFIG" ] && echo 1 || echo 0)"
   echo "CONFIG_SHA=$(sha_of "$CONFIG")"
   echo "SERVER_PID=$(server_pid)"
@@ -244,6 +430,7 @@ cmd_apply() {
 # Kills the server (the daemon respawns it) and reports every
 # "Added package" line the new server logs.
 cmd_restart() {
+  if engine_installed; then engine_restart; return; fi
   expected=${1:-0}
   ensure_dirs
   log=$DATA_DIR/restart.log
@@ -311,6 +498,7 @@ report_server_log() {
 
 # loaded: what the running server loaded, from the logcat buffer (may have rotated).
 cmd_loaded() {
+  if engine_installed; then engine_loaded; return; fi
   ensure_dirs
   pid=$(server_pid)
   echo "SERVER_PID=$pid"
@@ -332,6 +520,11 @@ cmd_force_stop() {
 # mounts <pkg>... : how /storage/emulated/0 is mounted in each running process.
 # MOUNT=<pkg> <pid> <mount source or ->
 cmd_mounts() {
+  if engine_installed; then engine_mounts "$@"; return; fi
+  proc_mounts "$@"
+}
+
+proc_mounts() {
   for p in "$@"; do
     valid_pkg "$p" || { echo "SKIP=$p"; continue; }
     for pid in $(pidof "$p" 2>/dev/null); do

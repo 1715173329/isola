@@ -145,6 +145,16 @@ The motion is short and never blocks the next tap. It is turned off under reduce
 - After a reboot the server sheet may say "Not checked" until the next restart, because the server's log lines rotate out of the logcat buffer quickly.
 - Exporting a file needs the isolated app to save it; files written by root aren't exported.
 
+## With Isola Engine (2.x)
+
+When Isola Engine is installed, the backend is the engine's daemon `isolad`, not Storage Isolation's server. The screens stay the same; S7 and the stopped state change:
+
+- **S7 is titled "Engine".** Its rows are *Engine* (`v0.1.0 · PID 658`, *not running*, *refused* or *unsupported API n*), *Host* (`Magisk · built-in Zygisk`) and *Rules* ("2/3 loaded · 1 not installed", meaning active out of enabled rules). The button is **Reload rules**, or **Start engine** when isolad is down. Protections read "Isolated at launch · Remount repair · Locked until unlock".
+- **One amber hint line** when needed: Storage Isolation is still active (refused), no Zygisk, or Magisk's DenyList is on.
+- **Stopped:** "Engine stopped · Isolation applies. Exports are paused." with **Start**. The engine isolates at app start without isolad, so changes still restart the affected apps.
+- **Refused / unsupported:** "Engine refused to start · Storage Isolation is still active." or "Engine version not supported · Update Isola.", each with **Details**, which opens S7.
+- **Applied** needs every enabled rule to be active. A rule for an app that isn't installed is fine. A rule the engine can't apply (another user, DenyList, shadowed, invalid) turns the pill red with the reason.
+
 ## Acceptance for the build
 
 - A1: From a cold start, you can isolate a named app in ≤ 3 taps plus typing, with no dialog. Check: human, on the Pixel.

@@ -370,7 +370,7 @@ async function checkLoaded() {
   if (!serverRunning()) return;
   try {
     const { kv } = await run('loaded');
-    if (kv1(kv, 'CONFIG_LOADED') === '1') S.loaded = verify(kv, S.disk.cfg);
+    if (kv1(kv, 'CONFIG_LOADED') === '1' || (kv.BACKEND && kv1(kv, 'SERVER_PID'))) S.loaded = verify(kv, S.disk.cfg);
   } catch (_) { /* best effort */ }
   if (S.sheet === 'server') render();
 }
@@ -384,6 +384,10 @@ const ruleNameOf = (app) => (app.shared ? `shared-${app.shared}` : app.pkg);
 const findRule = (cfg, name) => user0(cfg).find((r) => r.package_name === name) || null;
 const labelOf = (pkg) => S.labels[pkg] || pkg;
 const serverRunning = () => !!kv1(S.status, 'SERVER_PID');
+/* Isola Engine (isolad) instead of Storage Isolation's server; sirm.sh says BACKEND=engine. */
+const engine = () => kv1(S.status, 'BACKEND') === 'engine';
+const engineState = () => kv1(S.status, 'ENGINE_STATE') || 'stopped';
+const svc = () => (engine() ? 'engine' : 'server');
 
 function membersOf(name) {
   if (name.startsWith('shared-')) { const id = name.slice(7); return S.apps.filter((a) => a.shared === id); }
@@ -513,7 +517,8 @@ function change(mutate, msg) {
   if (JSON.stringify(next) === JSON.stringify(before)) return;
   S.cfg = next;
   S.failure = null;
-  showToast(serverRunning() ? msg : `${msg}. Saved; applies when the server starts.`, 'Undo', () => {
+  const later = engine() ? 'exports resume when the engine starts' : 'applies when the server starts';
+  showToast(serverRunning() ? msg : `${msg}. Saved; ${later}.`, 'Undo', () => {
     S.cfg = before;
     showToast('Change undone');
     pump();
@@ -560,6 +565,7 @@ async function writeText(text) {
 }
 
 function verify(kv, cfg) {
+  if (kv.BACKEND) return verifyEngine(kv, cfg);
   const added = new Map((kv.ADDED || []).map((v) => { const [k, en] = v.split(' '); return [k, en === 'true']; }));
   const rules = (cfg.packages || []);
   let ok = 0;
@@ -570,6 +576,31 @@ function verify(kv, cfg) {
   }
   return { ok, total: rules.length, missing, observers: (kv.OBSERVER || []).length };
 }
+
+/* Engine: "N/M loaded" is active / enabled rules. Every rule in the file must be
+ * reported with the same enabled flag; an enabled rule that is not active is a
+ * problem unless its app is not installed. */
+function verifyEngine(kv, cfg) {
+  const recs = new Map((kv.RULE || []).map((v) => { const [k, en, state, reason] = v.split(' '); return [k, { en, state, reason }]; }));
+  const loaded = kv1(kv, 'CONFIG_LOADED') === '1';
+  let ok = 0;
+  let total = 0;
+  let absent = 0;
+  const missing = [];
+  for (const r of cfg.packages || []) {
+    const rec = recs.get(`${r.user_id}:${r.package_name}`);
+    if (r.enabled) total += 1;
+    if (!loaded || !rec || rec.en !== (r.enabled ? '1' : '0')) { missing.push(r.package_name); continue; }
+    if (!r.enabled) continue;
+    if (rec.state === 'active') ok += 1;
+    else if (rec.state === 'not-installed') absent += 1;
+    else missing.push(`${r.package_name} (${rec.reason && rec.reason !== '-' ? rec.reason : rec.state})`);
+  }
+  const rs = kv1(kv, 'RULES_STATE');
+  const why = !loaded ? `Rule file not loaded (${rs || 'unknown'})` : missing.length ? `Not active: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}` : '';
+  return { ok, total, missing, absent, why, engine: true, observers: (kv.OBSERVER || []).length };
+}
+const loadErr = (L) => L.why || `Server loaded ${L.ok} of ${L.total} rules`;
 
 async function pump() {
   if (S.applying || !S.disk) return;
@@ -590,11 +621,16 @@ async function pump() {
       const names = changedNames(before, S.disk.cfg);
       const st = parseKv((await sirm('status')).stdout);
       if (Object.keys(st).length) S.status = st;
-      if (!serverRunning()) { S.pill = 'stopped'; continue; }
+      if (!serverRunning()) {
+        S.pill = 'stopped';
+        // The engine isolates at app start even while isolad is down.
+        if (engine() && engineState() === 'stopped' && S.prefs.restartApps) await stopApps(names);
+        continue;
+      }
       const { kv } = await run(`restart ${(S.disk.cfg.packages || []).length}`);
       S.status.SERVER_PID = [kv1(kv, 'NEW_PID') || ''];
       S.loaded = verify(kv, S.disk.cfg);
-      if (S.loaded.missing.length) throw new Error(`Server loaded ${S.loaded.ok} of ${S.loaded.total} rules`);
+      if (S.loaded.missing.length) throw new Error(loadErr(S.loaded));
       if (S.prefs.restartApps) await stopApps(names);
     }
     if (did) {
@@ -639,15 +675,18 @@ async function restartServer(quiet) {
   try {
     const { kv } = await run(`restart ${(S.disk.cfg.packages || []).length}`);
     S.status.SERVER_PID = [kv1(kv, 'NEW_PID') || ''];
+    if (kv.BACKEND) { const st = parseKv((await sirm('status')).stdout); if (Object.keys(st).length) S.status = st; }
     S.loaded = verify(kv, S.disk.cfg);
     S.banner = '';
     S.failure = null;
-    if (S.loaded.missing.length) throw new Error(`Server loaded ${S.loaded.ok} of ${S.loaded.total} rules`);
+    if (S.loaded.missing.length) throw new Error(loadErr(S.loaded));
     setPill('applied');
-    if (!quiet || !was) showToast(`${was ? 'Server restarted' : 'Server started'} · ${S.loaded.ok} of ${S.loaded.total} rules loaded`);
+    const done = engine() ? (was ? 'Rules reloaded' : 'Engine started') : (was ? 'Server restarted' : 'Server started');
+    if (!quiet || !was) showToast(`${done} · ${S.loaded.ok} of ${S.loaded.total} rules loaded`);
     else showToast('Rules applied');
   } catch (e) {
     S.failure = e.message;
+    if (engine()) { const st = parseKv((await sirm('status')).stdout); if (Object.keys(st).length) S.status = st; }
     setPill(serverRunning() ? 'error' : 'stopped');
     showToast(e.message, 'Retry', () => restartServer(true), 0);
   } finally {
@@ -802,7 +841,9 @@ async function refreshLive() {
   try {
     const { kv } = await run(`mounts ${pkgs.map(q).join(' ')}`);
     const recs = (kv.MOUNT || []).map((v) => v.split(' '));
-    S.live[name] = { pids: recs.length, isolated: recs.filter((r) => /\/Android\/data\//.test(r.slice(2).join(' '))).length };
+    // MOUNT=<pkg> <pid> <root> [engine state]: the engine says whether the root is the expected one.
+    const iso = (r) => (r[3] ? r[3] === 'isolated' : /\/Android\/data\//.test(r.slice(2).join(' ')));
+    S.live[name] = { pids: recs.length, isolated: recs.filter(iso).length };
   } catch (_) {
     S.live[name] = { pids: -1, isolated: 0 };
   }
@@ -924,7 +965,7 @@ function pillState() {
 }
 function pill(sm) {
   const [text, cls] = PILLS[pillState()] || PILLS.ok;
-  return `<button type="button" class="pill ${sm ? 'sm' : ''} ${cls}" data-a="pill" aria-label="Server: ${esc(text)}"><span class="pdot"></span>${svg('check', 'pchk')}<span>${esc(text)}</span></button>`;
+  return `<button type="button" class="pill ${sm ? 'sm' : ''} ${cls}" data-a="pill" aria-label="${engine() ? 'Engine' : 'Server'}: ${esc(text)}"><span class="pdot"></span>${svg('check', 'pchk')}<span>${esc(text)}</span></button>`;
 }
 const pillShown = () => pillState() !== 'ok';
 function isw(on, act, val, label, lg) {
@@ -1032,9 +1073,7 @@ function viewList() {
   if (S.banner === 'conflict') {
     body += `<section class="banner warn">${svg('warn')}<div class="rt"><span class="rn">Rules changed elsewhere</span><span class="rs">Nothing was overwritten.</span></div>${btn('reload', '', 'tbtn', 'Reload')}</section>`;
   }
-  if (!loading && !serverRunning()) {
-    body += `<section class="banner warn">${svg('warn')}<div class="rt"><span class="rn">Server stopped</span><span class="rs">Rules apply when it starts.</span></div>${btn('start', '', 'tbtn', 'Start')}</section>`;
-  }
+  if (!loading && !serverRunning()) body += stoppedBanner();
   if (loading) {
     const w = [['58%', '38%'], ['44%', '52%'], ['66%', '30%'], ['40%', '46%'], ['52%', '34%'], ['48%', '40%']];
     body += `<span class="glabel">Isolated</span><div class="group">${w.map(([a, b]) => `<div class="skr"><span class="skb" style="width:40px;height:40px;border-radius:12px"></span><span style="display:flex;flex-direction:column;gap:8px;flex:1"><span class="skb" style="width:${a};height:14px"></span><span class="skb" style="width:${b};height:10px"></span></span><span class="skb" style="width:56px;height:32px;border-radius:16px"></span></div>`).join('')}</div>`;
@@ -1056,7 +1095,7 @@ function viewList() {
   }
   const right = pillShown()
     ? pill(false)
-    : btn('server', '', 'ib', svg('server'), 'style="margin-right:-12px" aria-label="Server and backups"');
+    : btn('server', '', 'ib', svg('server'), `style="margin-right:-12px" aria-label="${engine() ? 'Engine' : 'Server'} and backups"`);
   const clear = S.query ? btn('clearq', '', 'ib sm', svg('close', 's'), 'aria-label="Clear search"') : '';
   listParts = { right, clear, body };
   return `<div class="screen">
@@ -1223,13 +1262,58 @@ function sheet(label, inner) {
   return `<div class="ovl">${btn('close', '', 'scrim', '', 'aria-label="Close"')}<section class="sheet" role="dialog" aria-label="${esc(label)}"><span class="grab"></span>${inner}</section></div>`;
 }
 
+function stoppedBanner() {
+  const card = (t, sub, b) => `<section class="banner warn">${svg('warn')}<div class="rt"><span class="rn">${t}</span><span class="rs">${sub}</span></div>${b}</section>`;
+  if (!engine()) return card('Server stopped', 'Rules apply when it starts.', btn('start', '', 'tbtn', 'Start'));
+  const st = engineState();
+  if (st === 'stopped') return card('Engine stopped', 'Isolation applies. Exports are paused.', btn('start', '', 'tbtn', 'Start'));
+  if (st === 'refused') return card('Engine refused to start', 'Storage Isolation is still active.', btn('server', '', 'tbtn', 'Details'));
+  if (st === 'unsupported') return card('Engine version not supported', 'Update Isola.', btn('server', '', 'tbtn', 'Details'));
+  return card('Engine not responding', 'Rules may not apply.', btn('server', '', 'tbtn', 'Details'));
+}
+
+const ROOTS = { magisk: 'Magisk', kernelsu: 'KernelSU', apatch: 'APatch' };
+const ZYGISKS = { magisk: 'built-in Zygisk', neozygisk: 'NeoZygisk', 'zygisk-next': 'Zygisk Next', zygisksu: 'ZygiskSU', none: 'no Zygisk' };
+
+function rulesText(pid) {
+  const L = S.loaded;
+  if (!pid) return 'Not loaded';
+  if (!L) return 'Not checked';
+  return `${L.ok}/${L.total} loaded${L.absent ? ` · ${L.absent} not installed` : ''}`;
+}
+
+function viewEngine() {
+  const pid = kv1(S.status, 'SERVER_PID');
+  const ver = kv1(S.status, 'ENGINE_VERSION');
+  const st = engineState();
+  const root = kv1(S.status, 'HOST_ROOT');
+  const zy = kv1(S.status, 'HOST_ZYGISK');
+  const state = { running: `PID ${pid}`, stopped: 'not running', refused: 'refused', unsupported: `unsupported API ${kv1(S.status, 'ENGINE_API') || '?'}` }[st] || 'not responding';
+  const host = root ? `${ROOTS[root] || root} · ${ZYGISKS[zy] || zy || '?'}` : '';
+  const detail = kv1(S.status, 'ENGINE_DETAIL');
+  let hint = S.failure || '';
+  if (!hint && st === 'refused') hint = `Storage Isolation is active${detail ? `: ${detail}` : ''}`;
+  else if (!hint && st === 'error' && detail) hint = detail;
+  else if (!hint && zy === 'none') hint = 'No Zygisk: nothing is isolated.';
+  else if (!hint && kv1(S.status, 'HOST_DENYLIST') === 'enforced') hint = 'DenyList is on: listed apps aren’t isolated.';
+  const action = pid ? 'Reload rules' : 'Start engine';
+  return `<div class="card">
+<div class="kv"><span class="kv-k">Engine</span><span class="kv-v">${esc(`${ver ? `v${ver}` : '?'} · ${state}`)}</span></div>
+${host ? `<div class="kv"><span class="kv-k">Host</span><span class="kv-v">${esc(host)}</span></div>` : ''}
+<div class="kv"><span class="kv-k">Rules</span><span class="kv-v">${esc(rulesText(pid))}</span></div>
+${hint ? `<p class="hint amber" style="margin:0">${esc(hint)}</p>` : ''}
+${btn('start', '', 'tonal wide', `${svg('restart', 's')}${action}`, `style="margin-top:4px" ${S.applying || st === 'unsupported' ? 'disabled' : ''}`)}
+</div>
+<span class="glabel">Protections</span>
+<div class="group"><div class="row static"><span class="ficon acc">${svg('check', 's')}</span><span class="rt"><span class="rn">Always on</span><span class="rs wrap">Isolated at launch · Remount repair · Locked until unlock</span></span></div></div>`;
+}
+
 function viewServer() {
   const pid = kv1(S.status, 'SERVER_PID');
   const ver = kv1(S.status, 'SERVER_VERSION');
   const em = kv1(S.status, 'ZYGISK_MODULE') === '1';
   const zv = kv1(S.status, 'ZYGISK_VERSION');
-  const L = S.loaded;
-  const rules = !pid ? 'Not loaded' : L ? `${L.ok}/${L.total} loaded` : 'Not checked';
+  const rules = rulesText(pid);
   let backups = '';
   if (!Array.isArray(S.backups)) backups = '<div class="group"><p class="row-msg">Loading…</p></div>';
   else if (!S.backups.length) backups = '<div class="group"><p class="row-msg">No backups yet.</p></div>';
@@ -1237,8 +1321,9 @@ function viewServer() {
     const fmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     backups = `<div class="group">${S.backups.map((b) => `<div class="row static" style="padding-right:4px"><span class="ficon">${svg('history', 's')}</span><span class="rt"><span class="rn">${esc(fmt.format(new Date(b.when)))}</span><span class="rs">${esc(b.diff)}</span></span>${btn('restore', b.file, 'tbtn', 'Restore')}</div>`).join('')}</div>`;
   }
-  return sheet('Server', `<div class="sv-head"><h2 class="h2">Server</h2>${pillShown() ? pill(true) : ''}</div>
-<div class="card">
+  const name = engine() ? 'Engine' : 'Server';
+  return sheet(name, `<div class="sv-head"><h2 class="h2">${name}</h2>${pillShown() ? pill(true) : ''}</div>
+${engine() ? viewEngine() : `<div class="card">
 <div class="kv"><span class="kv-k">Mode</span><span class="kv-v">${esc(em ? `Enhanced${zv ? ` · ${zv}` : ''}` : 'Limited')}</span></div>
 <div class="kv"><span class="kv-k">Core service</span><span class="kv-v">${esc(`${ver ? `v${ver}` : '?'} · ${pid ? `PID ${pid}` : 'not running'}`)}</span></div>
 <div class="kv"><span class="kv-k">Rules</span><span class="kv-v">${esc(rules)}</span></div>
@@ -1246,7 +1331,7 @@ ${S.failure ? `<p class="hint amber" style="margin:0">${esc(S.failure)}</p>` : '
 ${btn('start', '', 'tonal wide', `${svg('restart', 's')}${pid ? 'Restart server' : 'Start server'}`, `style="margin-top:4px" ${S.applying ? 'disabled' : ''}`)}
 </div>
 <span class="glabel">Protections</span>
-<div class="group"><div class="row static"><span class="ficon acc">${svg('check', 's')}</span><span class="rt"><span class="rn">Always on</span><span class="rs wrap">Early start · Remount block · Preemption</span></span></div></div>
+<div class="group"><div class="row static"><span class="ficon acc">${svg('check', 's')}</span><span class="rt"><span class="rn">Always on</span><span class="rs wrap">Early start · Remount block · Preemption</span></span></div></div>`}
 <span class="glabel">Settings</span>
 <div class="group">
 <div class="row static"><span class="rt"><span class="rn">Ask about new apps</span><span class="rs wrap">${esc(notifyText())}</span></span>${sw(kv1(S.status, 'NOTIFY') === '1', 'notify', 'Ask about new apps')}</div>

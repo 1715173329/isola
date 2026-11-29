@@ -1,6 +1,11 @@
 // Fake KernelSU bridge + sirm.sh for desktop testing (dev/index.html). Fictional data only.
+// Backend: Storage Isolation by default; `#engine` (running), `#engine=stopped`,
+// `#engine=refused` or `#engine=unsupported` in the URL fakes Isola Engine instead.
 (() => {
-  const fs = { config: window.__SAMPLE__, stageB64: '', backups: [], pid: 4242, notify: '1', watch: '777', fresh: ['org.example.notes'] };
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const fs = { config: window.__SAMPLE__, stageB64: '', backups: [], pid: 4242, notify: '1', watch: '777', fresh: ['org.example.notes'],
+    engine: hash.has('engine') ? (hash.get('engine') || 'running') : null };
+  if (fs.engine && fs.engine !== 'running') fs.pid = 0;
   const apps = [
     ['user', 'com.tencent.mm', 10391, '-', 'WeChat', 35, 'RM'], ['user', 'com.quark.clouddrive', 10370, '-', 'Quark', 30, 'RWM'],
     ['user', 'com.qianyan.eudic', 10380, 'com.eusoft', 'Eudic', 34, 'R'], ['user', 'com.eusoft.dict', 10381, 'com.eusoft', 'Eudic Dictionary', 34, 'R'],
@@ -36,9 +41,59 @@
       ...(c.observers || []).map((o) => `OBSERVER=${o.user_id}:${o.package_name} ${o.source}`),
     ].join('\n');
   }
+  // Isola Engine: what isolad would report for the current file (sirm.sh keys).
+  function engineRecs() {
+    const installed = (name) => apps.some((x) => x[1] === name || (name.startsWith('shared-') && x[3] === name.slice(7)));
+    return JSON.parse(fs.config).packages.map((p) => {
+      const state = !p.enabled ? 'disabled' : p.user_id !== 0 ? 'unsupported' : installed(p.package_name) ? 'active' : 'not-installed';
+      return [`${p.user_id}:${p.package_name}`, p.enabled ? 1 : 0, state, state === 'unsupported' ? 'only-user-0' : '-'];
+    });
+  }
+  function engineLog() {
+    const c = JSON.parse(fs.config);
+    const recs = engineRecs();
+    const active = new Set(recs.filter((r) => r[2] === 'active').map((r) => r[0]));
+    const obs = (c.observers || []).filter((o) => o.enabled && active.has(`${o.user_id}:${o.package_name}`));
+    return [
+      ...engineSummary(), 'CONFIG_LOADED=1',
+      ...recs.flatMap((r) => [`RULE=${r.join(' ')}`, ...(r[2] === 'active' ? [`ADDED=${r[0]} true`] : [])]),
+      ...obs.map((o) => `OBSERVER=${o.user_id}:${o.package_name} ${encodeURI(o.source)}`),
+    ].join('\n');
+  }
+  function engineSummary() {
+    const c = JSON.parse(fs.config);
+    const en = c.packages.filter((p) => p.enabled);
+    return [`SERVER_PID=${fs.pid || ''}`, 'RULES_STATE=ok', `RULES_TOTAL=${c.packages.length}`, `RULES_ENABLED=${en.length}`,
+      `RULES_ACTIVE=${engineRecs().filter((r) => r[2] === 'active').length}`, 'HOST_ROOT=kernelsu', 'HOST_ZYGISK=neozygisk', 'HOST_DENYLIST=-'];
+  }
+  function engineStatus() {
+    const head = `CONFIG_EXISTS=1\nCONFIG_SHA=${sha(fs.config)}\nBACKEND=engine\n`;
+    const tail = `SDK=37\nNOTIFY=${fs.notify}\nWATCH_PID=${fs.watch}\n`;
+    if (fs.engine === 'unsupported') return `${head}ENGINE_STATE=unsupported\nENGINE_API=2\nENGINE_VERSION=0.9.0\nSERVER_PID=\n${tail}`;
+    const ver = 'ENGINE_API=1\nENGINE_VERSION=0.1.0\n';
+    if (fs.engine === 'stopped') return `${head}${ver}ENGINE_STATE=stopped\nSERVER_PID=\n${tail}`;
+    if (fs.engine === 'refused') return `${head}${ver}ENGINE_STATE=refused\nENGINE_DETAIL=module zygisk-storage-isolation\nSERVER_PID=\n${tail}`;
+    return `${head}${ver}ENGINE_STATE=running\n${engineSummary().join('\n')}\n${tail}`;
+  }
+  function engineRun(c, args) {
+    switch (c) {
+      case 'status': return engineStatus();
+      case 'loaded': return fs.engine === 'running' ? `BACKEND=engine\n${engineLog()}\n` : 'BACKEND=engine\nSERVER_PID=\n';
+      case 'restart': {
+        if (fs.engine === 'unsupported') return 'BACKEND=engine\nERROR=Isola Engine API 2 is not supported by this Isola\n';
+        if (fs.engine === 'refused') return 'BACKEND=engine\nOLD_PID=\nERROR=Isola Engine refused to start: module zygisk-storage-isolation\n';
+        const old = fs.pid;
+        if (fs.engine === 'stopped') { fs.engine = 'running'; fs.pid = 5150; }
+        return `BACKEND=engine\nOLD_PID=${old || ''}\nNEW_PID=${fs.pid}\n${engineLog()}\nOK=1\n`;
+      }
+      case 'mounts': return args.flatMap((p) => (p === 'com.tencent.mm' ? [`MOUNT=${p} 999 /0/Android/data/${p}/sdcard isolated`, `MOUNT=${p} 1001 /0/Android/data/${p}/sdcard isolated`] : [])).join('\n') + '\n';
+      default: return null;
+    }
+  }
   function run(cmd) {
     const a = cmd.replace(/^sh \S+sirm\.sh /, '').match(/'[^']*'|\S+/g).map((x) => x.replace(/^'|'$/g, ''));
     const [c, ...args] = a;
+    if (fs.engine) { const out = engineRun(c, args); if (out !== null) return out; }
     switch (c) {
       case 'status': return `CONFIG_EXISTS=1\nCONFIG_SHA=${sha(fs.config)}\nSERVER_PID=${fs.pid || ''}\nSERVER_VERSION=355\nSDK=37\nZYGISK_MODULE=1\nZYGISK_VERSION=v29.0.1\nNOTIFY=${fs.notify}\nWATCH_PID=${fs.watch}\n`;
       case 'read': return `SHA=${sha(fs.config)}\n${fs.config}`;
