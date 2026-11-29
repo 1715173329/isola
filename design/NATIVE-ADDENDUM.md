@@ -1,6 +1,6 @@
 # Isola 3.0 — native design addendum
 
-Status: **proposed**. It waits for the owner's sign-off (open questions in section L).
+Status: **accepted** 2026-11-29. The owner signed off on every default in section L.
 Date: 2026-11-29. Task: NA1.b in [`docs/plans/native-app-plan.md`](../docs/plans/native-app-plan.md).
 Lens: design. Decision gate: **passed**, except the owner questions in section L. None of
 them changes the screen structure or the NA2 slice.
@@ -714,9 +714,9 @@ These extend the draft's A1–A7 for the native build. IDs are NA-A*n*.
 | NA-A8 | Predictive back from S2 shows S1 in its frozen order; the re-sort happens only after the back completes | Runtime (AVD, API 34+) |
 | NA-A9 | Every target is at least 48 × 48 dp | Automated (Compose accessibility checks) |
 
-## L. Open questions for the owner
+## L. Owner decisions
 
-Each has a default that the build uses unless you say otherwise.
+Signed off 2026-11-29: the owner accepted the default for each of Q1–Q6, as written below.
 
 1. **Q1. Dynamic colour on the Pixel: sign off.** The isolation state takes the
    wallpaper's accent, so "isolated" won't always be teal. Default: yes, as you chose.
