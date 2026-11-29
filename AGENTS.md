@@ -35,12 +35,18 @@
 - Backend scripts (`module/bin/sirm.sh`, `customize.sh`, `action.sh`,
   `service.sh`) run under Android's `/system/bin/sh` (mksh). Write POSIX sh: no
   bash-isms, no `jq`.
-- `sirm.sh` is the only writer of the rule file. Every other part calls it and
-  never writes the file itself.
+- Two writers implement the rule-file write, and both keep every write invariant
+  above:
+  - `sirm.sh`, for the 2.x WebUI, the module scripts and `adb`. It is also the
+    reference implementation.
+  - The app's RootService writer. It ships only while a byte-identical
+    differential test against `sirm.sh commit` passes (ADR-0002 Amendment 1).
+
+  Nothing else writes the file.
 - The native app lives under `android/`: Kotlin, Jetpack Compose and Material 3,
   built with Gradle. `scripts/check.sh` runs `./gradlew check`.
-  - It reaches root only through the libsu RootService, and writes through the
-    bundled `sirm.sh`.
+  - It reaches root only through the libsu RootService. Until its own writer passes
+    the differential test, it writes through the bundled `sirm.sh`.
   - It declares no `INTERNET` permission, and adds no dependency that brings one.
 - The 2.x WebUI (`module/webroot/`) is plain HTML, CSS, and JS. It has no
   external resources and no build step, and reaches the backend only through

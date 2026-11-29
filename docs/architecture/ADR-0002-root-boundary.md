@@ -1,9 +1,9 @@
 # ADR-0002: Root boundary: one RootService, and `sirm.sh` as the only writer
 
-Status: **proposed** 2026-11-29 (NA1.a), for review at merge. Decisions 1 and 2 carry
-out ADR-0001's accepted "Root boundary" and "Writes stay in `sirm.sh`" decisions.
-Decision 3 narrows ADR-0001's `commit` row to the write alone, and that is the new
-choice to review.
+Status: **accepted** 2026-11-29, **amended** the same day (Amendment 1, at the end):
+the owner moved the app's reads and writes into the root process. Decisions 1, 3 and 4
+stand. Decision 2 stands for 2.x and until the Kotlin writer passes its differential
+test; then Amendment 1 replaces it for the app.
 Type: existing-system refactor (root boundary and rule-file write path).
 Contract: [`sirm-contract.md`](sirm-contract.md). Tests: [`tests/sirm/`](../../tests/sirm/).
 Evidence: [`docs/evidence/na1a-sirm-commit-2026-11-29.md`](../evidence/na1a-sirm-commit-2026-11-29.md).
@@ -144,3 +144,39 @@ Each: selection · why · rejected · revisit when.
   checks that they are identical.
 - Not covered by this ADR: the AIDL interface itself (NA2), and where the bundled
   script is copied to (NA2).
+
+## Amendment 1 (2026-11-29): reads and writes in the root process
+
+Owner decision, in the coordinator session: "读写都搬进去". The option text was:
+"NA2 读取改走 root 后台；写入也用 Kotlin 重做，先做逐字节对照测试，全部通过后才切过去；
+sirm.sh 留给 2.1 和模块脚本，作为对照标准".
+
+- **Reads (NA2).** The RootService reads `configuration.json` and computes its sha256
+  in process, and gets engine state from `isolad` directly, parsed by `:core`'s api=1
+  parser. No `sirm.sh` on the app's read path. Target: under 5 ms per read on the AVD.
+- **Writes (follow-up to NA2).** A Kotlin writer in the root process keeps every
+  invariant in `AGENTS.md`, in this order:
+  1. a SHA check against the expected SHA, with a conflict reported as in decision 4;
+  2. a backup first, in the same place and with the same name scheme as `sirm.sh`;
+  3. a temp file in the rule file's own directory;
+  4. `fsync` of the temp file and of the directory, not a global `sync`;
+  5. rename over the rule file;
+  6. `root:root`, mode 600, and the original SELinux label copied over
+     (`security.selinux` xattr).
+
+  Target: 5–15 ms per commit on the AVD.
+- **Switch-over gate.** The app keeps calling `sirm.sh commit` until a differential
+  test on the AVD gives byte-identical results against `sirm.sh commit` across the
+  `tests/sirm/` fixtures. Byte-identical means the rule file, the backup, the owner,
+  the mode, the label, and the outcome in the conflict and failure cases. The test
+  stays in the suite afterwards.
+- **UI.** The toggle is optimistic, rolling back with a message on `CONFLICT` or a
+  failure. Quick successive toggles are batched into one commit. The first paint uses
+  the last cached list without waiting for root (ADR-0001, design addendum B11).
+- **`sirm.sh`** stays the writer for the 2.x WebUI, the module scripts and `adb`, and
+  is the reference implementation the Kotlin writer is tested against. Decision 2's
+  "Why" (one implementation) is traded for the speed the owner chose. The
+  differential test is what keeps the two equal.
+- **Revisit when.** The differential test can't be kept green on a backend change, or
+  the engine gains a supported write command in its control API.
+
