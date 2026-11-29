@@ -399,7 +399,8 @@ check_json_shape() {
   f=$1
   [ -s "$f" ] || die "staged file is empty"
   first=$(head -c 1 "$f")
-  last=$(tail -c 1 "$f")
+  # last byte that is not whitespace, so a final newline is accepted (the file is installed as staged)
+  last=$(tr -d ' \t\r\n' < "$f" | tail -c 1)
   [ "$first" = "{" ] && [ "$last" = "}" ] || die "staged file is not a JSON object"
   grep -q '"packages"' "$f" || die "staged file has no packages field"
   grep -q '"mount_dirs_templates"' "$f" || die "staged file has no mount_dirs_templates field"

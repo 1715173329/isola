@@ -61,15 +61,38 @@ OBSERVER=0:dev.isola.probe Download/Probe
 
 ## Found along the way
 
-- **Pre-existing Isola bug, not fixed here:** `check_json_shape` rejects a rule file
-  that ends with a newline, because `$(tail -c 1 …)` strips it. The engine's fixture
-  ends with one, so `apply` and `restore` failed with "staged file is not a JSON object"
-  until the test staged the file without it. The same applies on the Storage Isolation
-  path. Files written by Storage Isolation's app have no trailing newline, so it hasn't
-  shown up on the Pixel. Under the engine, the file may be written by other tools.
+- **Pre-existing Isola bug, fixed in a follow-up commit (below):** `check_json_shape`
+  rejected a rule file that ends with a newline, because `$(tail -c 1 …)` strips it. The
+  engine's fixture ends with one, so `apply` and `restore` failed with "staged file is not
+  a JSON object" until the test staged the file without it. The same applied on the
+  Storage Isolation path.
 - The first test run used a shell function named `r`. mksh predefines `r` as an alias
   for `fc -e -`, so none of those calls ran and nothing changed on the device. The
   script now uses `run_`.
+
+## Fix: trailing newline in `check_json_shape`
+
+`check_json_shape` now takes the last byte that isn't whitespace
+(`tr -d ' \t\r\n' < f | tail -c 1`), so whitespace after the closing `}` is accepted.
+The file is still installed exactly as staged. The first byte must still be `{`.
+The new `sirm.sh` was copied over the installed module's `bin/sirm.sh` on
+`emulator-5554`, then the script's `newline` phase was run:
+
+| # | Staged file | Result |
+|---|---|---|
+| N1 | Fixture without its final newline (1608 bytes) | `apply` OK, `NEW_SHA=512685b3…` (= staged bytes) — PASS |
+| N2 | Fixture with its final newline (1609 bytes) | `apply` OK, `NEW_SHA=743c3069…` (= staged bytes, newline kept) — PASS |
+| N3 | `[1,2]\n` | `ERROR=staged file is not a JSON object`, exit 1 — PASS |
+| N4 | The fixture followed by ` x\n` | refused, same error — PASS |
+| N5 | `" \n\n"` (whitespace only) | refused, same error — PASS |
+| N6 | After N3–N5 | file unchanged (`743c3069…`) — PASS |
+| N7 | `restore` a backup without a final newline (1608 bytes) | OK, `NEW_SHA=512685b3…` — PASS |
+| N8 | `restore` a backup with a final newline (1609 bytes) | OK, `NEW_SHA=743c3069…` — PASS |
+| N9 | `restart 4` after N8 | `CONFIG_LOADED=1`, the same four `RULE=` records as case 2 — PASS |
+
+Clean-up: the fixture is back at `743c3069…`, `root:root`, mode 666, `adb_data_file`;
+the scratch files in `/data/local/tmp` are gone. More backups were added to Isola's
+backup directory.
 
 ## Desktop preview (dev/index.html)
 

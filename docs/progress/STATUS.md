@@ -6,5 +6,5 @@
 - WebUI: the sheet is titled "Engine" and shows version and PID, the host, and "N/M loaded" (active/enabled, plus "· K not installed"). Its button is Reload rules or Start engine. Banners for stopped, refused and unsupported. A change fails only for an enabled rule the engine can't apply (unsupported, shadowed, invalid). With isolad down, changed apps are still restarted, because the engine isolates at app start.
 - `dev/mock.js`: `#engine`, `#engine=stopped|refused|unsupported`.
 - Checks: `./scripts/check.sh` OK; AVD runs (18/18 PASS) and the preview in both modes: `docs/evidence/engine-control-api-2026-11-28.md`.
-- Found: `check_json_shape` rejects a rule file that ends with a newline (pre-existing, not fixed).
+- Found and fixed (separate commit): `check_json_shape` rejected a rule file that ends with a newline. It now accepts trailing whitespace after `}` and installs the bytes as staged. AVD cases N1–N9 pass.
 - Not checked: the WebUI on a phone (Magisk has no WebUI bridge), KernelSU Next + NeoZygisk, Android 17, the real Pixel. Not committed; no version bump (no release).

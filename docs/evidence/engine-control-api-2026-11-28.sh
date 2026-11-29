@@ -73,6 +73,44 @@ apply)
   $ISOLAD reload >/dev/null
   note "fixture put back: sha $(sha256sum $CONFIG | cut -d' ' -f1), $(stat -c '%U:%G %a' $CONFIG) $(ls -Z $CONFIG | cut -d' ' -f1)"
   ;;
+newline)
+  # check_json_shape fix: a final newline is accepted and kept; non-objects are refused.
+  T=/data/local/tmp
+  orig_sha=$(sha256sum $CONFIG | cut -d' ' -f1)
+  cp $CONFIG $T/nl.json
+  printf '%s' "$(cat $CONFIG)" > $T/plain.json
+  note "nl.json $(wc -c < $T/nl.json) bytes sha $(sha256sum $T/nl.json | cut -d' ' -f1)"
+  note "plain.json $(wc -c < $T/plain.json) bytes sha $(sha256sum $T/plain.json | cut -d' ' -f1)"
+  printf '[1,2]\n' > $T/array.json
+  { cat $T/plain.json; printf ' x\n'; } > $T/tail.json
+  printf ' \n\n' > $T/blank.json
+  stage() { # stage <file>: stage-begin, stage-append, apply with the current sha
+    sha=$(sh $SIRM read | head -1 | cut -d= -f2)
+    sh $SIRM stage-begin >/dev/null
+    sh $SIRM stage-append "$(base64 -w 0 "$1")" >/dev/null
+    echo "\$ sirm.sh apply <sha> $(wc -c < "$1" | tr -d ' ')   # staged $(basename "$1")"
+    sh $SIRM apply "$sha" "$(wc -c < "$1" | tr -d ' ')"; echo "[rc=$?]"
+  }
+  stage $T/plain.json
+  note "file sha now $(sha256sum $CONFIG | cut -d' ' -f1)"
+  stage $T/nl.json
+  note "file sha now $(sha256sum $CONFIG | cut -d' ' -f1)"
+  for f in array tail blank; do stage $T/$f.json; done
+  note "file sha after the refused ones $(sha256sum $CONFIG | cut -d' ' -f1)"
+  # restore: newest backup is plain.json (taken before nl.json went in)
+  b=$(sh $SIRM backups | sed -n 1p | cut -f1)
+  note "restore newest backup ($(wc -c < "$b") bytes, no final newline)"
+  run_ restore "$b" "$(sh $SIRM read | head -1 | cut -d= -f2)"
+  # now the newest backup is nl.json (taken before the restore)
+  b=$(sh $SIRM backups | sed -n 1p | cut -f1)
+  note "restore newest backup ($(wc -c < "$b") bytes, final newline)"
+  run_ restore "$b" "$(sh $SIRM read | head -1 | cut -d= -f2)"
+  run_ restart 4
+  chmod 666 $CONFIG
+  $ISOLAD reload >/dev/null
+  note "fixture back: sha $(sha256sum $CONFIG | cut -d' ' -f1) (was $orig_sha), $(stat -c '%U:%G %a' $CONFIG) $(ls -Z $CONFIG | cut -d' ' -f1)"
+  rm -f $T/nl.json $T/plain.json $T/array.json $T/tail.json $T/blank.json
+  ;;
 stopped)
   kill "$(ipid)"; sleep 1
   note "killed isolad; pidof: '$(ipid)'"
