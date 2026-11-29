@@ -1,6 +1,7 @@
 package io.github.nongfsq.isola.feature.list
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -143,7 +144,10 @@ class ListShotsTest {
     /** The menu's rows as the popup draws them: one rounded `group` card (a popup isn't in the root's image). */
     @Composable
     private fun MenuShot() {
-        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopEnd) {
+        Box(
+            Modifier.fillMaxSize().background(IsolaTheme.colors.page).padding(16.dp),
+            contentAlignment = Alignment.TopEnd,
+        ) {
             Surface(shape = IsolaShapes.Group, color = IsolaTheme.colors.group, modifier = Modifier.width(280.dp)) {
                 Box(Modifier.wrapContentSize().padding(vertical = 8.dp)) {
                     FilterItems(ListOptions(systemApps = true, sort = SortOrder.UPDATED), {}, {}, {})
