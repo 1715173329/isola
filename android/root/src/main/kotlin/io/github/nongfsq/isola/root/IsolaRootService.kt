@@ -5,17 +5,22 @@ import android.os.IBinder
 import com.topjohnwu.superuser.ipc.RootService
 import io.github.nongfsq.isola.core.engine.EngineReply
 import io.github.nongfsq.isola.core.root.BackendProbe
+import io.github.nongfsq.isola.root.writer.InProcessRuleWriter
 import java.io.File
 import java.io.IOException
 
 /**
  * The libsu RootService: the app's only root path (ADR-0002 decision 1). libsu starts it
  * in a root process from the APK and the app binds it over AIDL.
+ *
+ * The rule file is written by the Kotlin writer ([InProcessRuleWriter]), which passed the
+ * differential test against `sirm.sh commit` (ADR-0002 Amendment 1). `SirmRuleWriter` stays
+ * the fallback: pass `writer = SirmRuleWriter(script)`, RootOps's default, to go back.
  */
 class IsolaRootService : RootService() {
     override fun onBind(intent: Intent): IBinder {
         val script = ScriptInstaller(assets)::verifiedPath
-        return RootImpl(RootOps(script, socket = LocalEngineSocket()))
+        return RootImpl(RootOps(script, socket = LocalEngineSocket(), writer = InProcessRuleWriter()))
     }
 }
 

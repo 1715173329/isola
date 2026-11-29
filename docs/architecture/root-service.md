@@ -47,9 +47,31 @@ never changed, and `VERSION` goes up with each addition (ADR-0001's `legacy`,
 Its KDoc is the contract: input (the expected SHA and the complete new bytes), outcome
 (`Saved` with the new SHA and the backup path, `Conflict` with nothing written, or
 `Failed` with whether the file may have changed), and the backup-first guarantee.
-`SirmRuleWriter` runs `sh <bundled sirm.sh> commit <sha> <n>` with the bytes on stdin. A
-Kotlin writer replaces it once it passes Amendment 1's differential test; the AIDL and
-the app do not change when it does.
+There are two implementations:
+
+- **`InProcessRuleWriter`** (`root/.../writer/`) is the one `IsolaRootService` uses. It
+  wraps `:core`'s `KotlinRuleWriter` over `android.system.Os` (`OsWriterFs`). It does
+  `sirm.sh commit`'s steps in process, with `fsync` of the files and directories instead
+  of a global `sync`, and it prints the same reply.
+  - It reads that reply with the same `CommitOutcome.from` that `SirmRuleWriter` uses.
+  - An unexpected exception becomes `Failed(written = true)`.
+  - About 2.3 ms per commit on the AVD, against about 80 ms for `sirm.sh`.
+- **`SirmRuleWriter`** runs `sh <bundled sirm.sh> commit <sha> <n>` with the bytes on
+  stdin. It is the fallback and `RootOps`'s default. To go back, pass
+  `writer = SirmRuleWriter(script)` in `IsolaRootService.onBind`.
+
+The switch followed Amendment 1's differential test. `tests/kwriter/run-avd.sh` runs
+`sirm.sh commit` and the Kotlin writer on the same temp trees on the AVD, and compares:
+
+- the reply and the outcome;
+- every file's bytes, mode, owner and label;
+- the backups' times.
+
+The jar under test comes from `:root:kwriterDexJar`. It holds this module's release
+classes, `:core`'s jar, and the test-source CLI `WriterDiffMain`, which never ships.
+Results are in `docs/evidence/na2w-writer-diff-2026-11-29.md`. A change to either
+writer reruns that test, with the control centre's all-clear for the AVD. The AIDL and
+the app did not change.
 
 ## The bundled script
 

@@ -4,10 +4,15 @@ Date: 2026-11-29 · decision: [ADR-0002](../architecture/ADR-0002-root-boundary.
 Amendment 1 · contract: [`sirm-contract.md`](../architecture/sirm-contract.md) §4 · All
 data below is fictional.
 
-Status: phase A. The writer and the differential test are done, and every case matches
-on the AVD. The app still writes through `sirm.sh`. The switch to the Kotlin writer
-comes in phase B, after NA2 merges: then the writer implements NA2's `RuleWriter`, and
-this test runs again.
+Status: done, and the app's default writer is now the Kotlin writer.
+
+- Phase A built the writer and the test. Its sitting 2 matched in all 37 cases.
+- Phase B came after NA2 merged:
+  - the writer became `:root`'s `InProcessRuleWriter`, behind NA2's `RuleWriter`;
+  - the jar under test is built from `:root`'s release classes;
+  - sitting 3 matched in all 38 cases, CommitOutcomes included;
+  - `IsolaRootService` now uses `InProcessRuleWriter`, and `SirmRuleWriter` stays as the
+    fallback.
 
 ## What was built
 
@@ -21,16 +26,31 @@ this test runs again.
   - `WriterFs` keeps the system calls behind an interface.
 - Durability: `fsync` of the backup, of `backups/`, of the temp file, and of the rule
   directory after the rename. There is no global `sync`.
-- `android/root/.../root/writer/OsWriterFs.kt`: `WriterFs` over `android.system.Os`.
-  It compiles in `:root` once NA2's module is on main. Until then the harness builds it.
+- `android/root/.../root/writer/`:
+  - `OsWriterFs` is `WriterFs` over `android.system.Os`.
+  - `InProcessRuleWriter` is the `RuleWriter`. It reads the writer's reply with the same
+    `CommitOutcome.from` that `SirmRuleWriter` uses, and it turns an unexpected exception
+    into `Failed(written = true)`.
 - `tests/kwriter/`: the differential test, which stays in the suite.
-  - `build.gradle.kts` dexes the writer and a CLI (`DiffMain.kt`) against `android.jar`.
   - `diff.sh` runs as root under mksh.
   - `run-avd.sh` runs on the host under `emu_lock` and does the exit checks.
   - The writer runs through `app_process` under `su`, so no APK and no root grant are
     needed.
-- JVM tests (`KotlinRuleWriterTest`, `BackupPolicyTest`, on `MemoryWriterFs` with failure
-  injection) check:
+- The jar under test: `android/gradlew :root:kwriterDexJar` (in
+  `android/root/build.gradle.kts`) writes `android/root/build/kwriter/kwriter.jar`. It
+  runs d8 over:
+  - `:root`'s release Kotlin classes, from `compileReleaseKotlin`, the classes the APK
+    gets;
+  - `:core`'s jar and the Kotlin stdlib;
+  - the test-source CLI `root/src/test/.../writer/WriterDiffMain.kt`, which never ships.
+
+  The CLI calls `InProcessRuleWriter.commitWithReply`, the code its `commit` runs. In
+  phase A, before `:root` existed, a standalone build compiled the same source files; that
+  build is gone.
+- `:root` JVM tests (`InProcessRuleWriterTest`) check the outcome mapping, the exception
+  path, and a commit from `RootOps` to a file on the host.
+- `:core` JVM tests (`KotlinRuleWriterTest`, `BackupPolicyTest`, on `MemoryWriterFs` with
+  failure injection) check:
   - the order of the steps, the reply, and the owner, mode and label;
   - conflicts, size, usage and shape errors;
   - a failed create, write, fsync, rename or backup;
@@ -54,6 +74,9 @@ writer holds the bytes in memory instead, so the end state is the same.
 `app_process … DiffMainKt commit <tree> <sha> <len> < input` on the other. Then it
 compares one snapshot of each tree:
 
+- the CommitOutcome each `RuleWriter` reports: `InProcessRuleWriter`'s own (from phase B
+  on), and `SirmRuleWriter`'s reading of the `sirm.sh` reply (`CommitOutcome.from`, run
+  by the CLI's `outcome` mode);
 - the exit code and the reply. The tree path becomes `$R`, and the backup timestamp
   becomes `TS`. A separate check confirms that each timestamp falls within that run, in
   the device's local time;
@@ -77,8 +100,11 @@ Two notes on the comparison:
 
 ## AVD run
 
-Two sittings on `emulator-5556` (`isola_pixel8_api36_b`, API 36, Magisk 31.1), each
-under `emu_lock emulator-5556`, with the Isola control centre's all-clear.
+Three sittings on `emulator-5556` (`isola_pixel8_api36_b`, API 36, Magisk 31.1), each
+under `emu_lock emulator-5556`, with the Isola control centre's all-clear. The control
+centre received each sitting's exit checks before the lock was released. Sittings 1 and 2 ran before the rebase onto main.
+After it, their commits are `47ccdd6` → `1d3f5a3`, `5a9d691` → `56e4007` and `bbf7880` →
+`94feba2`. Each pair has the same writer and harness files.
 
 - Sitting 1 (`47ccdd6`) matched on every gate item. It "failed" 16 cases on the extra
   time check described above, and two exit checks gave false readings: the `lsattr`
@@ -136,26 +162,66 @@ Details:
 - Labels: backups take `backups/`'s default label in both writers (`cp -p` keeps no
   label), and the new rule file takes the old file's label.
 
-\* `shape_no_templates` used `escapes.json`, which starts with a space. It therefore
-tested the first-byte check, not the missing `"mount_dirs_templates"`. The JVM test
-covers that error path. The suite now has a real no-templates fixture, and the old case
-is renamed `shape_escapes_leading_space`. Both run in the phase B sitting.
+\* In sitting 2, `shape_no_templates` used `escapes.json`, which starts with a space. It
+therefore tested the first-byte check, not the missing `"mount_dirs_templates"`. Sitting
+3 has a real no-templates fixture (`Failed: no mount_dirs_templates field`, the same in
+both writers), and the old case is renamed `shape_escapes_leading_space`.
 
-## Timings (sitting 2, AVD)
+### Sitting 3 (phase B, on main 0e9dd54 with NA2)
+
+- At `909416a`. An earlier attempt at `c457191` failed in the Gradle build, before the
+  lock or any adb call. `909416a` adds only the build fix.
+- `kwriter.jar` sha256
+  `5864b36621937f9414d202d5e33aa5d4305f7b6aac136c20e1a415900b9368fb`, from
+  `:root:kwriterDexJar`. `sirm.sh` sha256 `bb2fd3a4…`, unchanged.
+- The device now has a seeded rule file
+  (`-rw------- root root u:object_r:adb_data_file:s0`, 1609 bytes, sha256
+  `743c3069…0efba457`). It was only read, and its `ls -laZ` and sha256 matched before and
+  after.
+
+```
+PASS ok_newline: Saved(newSha=b4e75…, backup=$R/…/configuration-TS.json)
+… (all 15 ok_* cases: Saved)
+PASS missing_none: Saved(newSha=b4e75…, backup=null)
+PASS missing_with_sha / conflict_stale / conflict_uppercase / conflict_none: Conflict
+PASS size_*: Failed(reason=size mismatch: …, written=false)
+PASS usage_*: Failed(reason=usage: commit <expected_sha> <byte_count> < file, written=false)
+PASS shape_no_templates: Failed(reason=staged file has no mount_dirs_templates field, written=false)
+PASS shape_escapes_leading_space: Failed(reason=staged file is not a JSON object, written=false)
+PASS fail_temp_write: Failed(reason=cannot write $R/…/.configuration.json.sirm-tmp, written=false)
+PASS fail_rename: Failed(reason=rename failed, written=false)
+PASS fail_backup / fail_data_dir: Failed(…, written=false)
+RESULT pass=38 fail=0
+== exit checks
+changed under /data/adb during the run (find -newer the start marker): (none)
+immutable entries left in the temp dir: 0
+rule-file paths on the device: unchanged
+temp dir removed: yes
+harness processes left: 0
+boot_completed: 1; adb: device
+```
+
+## Timings (AVD)
 
 | Writer | How | Median | p95 | Max |
 |---|---|---|---|---|
-| `sirm.sh commit` | one `sh` per commit, 30 runs, timed with `date +%s%N` from mksh | 89 ms | 142 ms | 142 ms |
-| Kotlin | one long-lived process, commits 11–100, `System.nanoTime` | 2.5 ms | 3.3 ms | 5.4 ms |
-| Kotlin | the first commit in a new process (cold) | 4.0 ms | | |
+| `sirm.sh commit` | one `sh` per commit, 30 runs, timed with `date +%s%N` from mksh (sitting 2 / sitting 3) | 89 / 78 ms | 142 / 95 ms | 142 / 95 ms |
+| Kotlin, `KotlinRuleWriter.commit` (sitting 2) | one long-lived process, commits 11–100, `System.nanoTime` | 2.5 ms | 3.3 ms | 5.4 ms |
+| Kotlin, `InProcessRuleWriter.commit` (sitting 3) | the same, through the `RuleWriter` call `RootOps` makes | 2.3 ms | 3.1 ms | 3.4 ms |
+| Kotlin, cold (sitting 2 / sitting 3) | the first commit in a new process | 4.0 / 4.5 ms | | |
 
 The Kotlin writer is below the ADR's 5–15 ms target, with four `fsync`s per commit on
 the AVD's ext4. The Pixel's f2fs and real flash are not measured.
 
 ## Not covered
 
-- The writer inside the app's RootService (libsu, a Binder thread), and NA2's
-  `RuleWriter` interface. These come in phase B.
+- **The app itself committing through the Kotlin writer on a device.** Nothing has shown
+  this yet. It needs an app install and a root grant, which need the owner's OK. The
+  control centre will propose it to the owner as a follow-up, or the NA6 smoke test will
+  cover it.
+  - Not exercised on the device: `RootOps.commit`'s SHA-shape check and write lock,
+    libsu, Binder, and the RootService process. The JVM tests cover `RootOps` →
+    `InProcessRuleWriter` → file on the host.
 - The Pixel, KernelSU Next, and f2fs.
 - A real `/data/adb/storage-isolation`: every write went to temp trees under
   `/data/local/tmp`, where new files get `shell_data_file`, not `adb_data_file`.
