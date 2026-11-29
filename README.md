@@ -67,7 +67,7 @@ The full feature list, with what is planned for 2.x, is in
 
 ## Install
 
-1. Download `Isola-v2.0.0.zip` from
+1. Download `Isola-v2.1.0.zip` from
    [Releases](https://github.com/Nongfsq/isola/releases).
 2. In KernelSU Next, go to **Modules → Install** and pick the zip.
 3. Reboot, then open Isola's WebUI from the module card.
