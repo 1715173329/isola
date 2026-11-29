@@ -145,34 +145,25 @@ val kotlinStdlib: Configuration =
 tasks.register<Exec>("kwriterDexJar") {
     group = "verification"
     description = "Builds build/kwriter/kwriter.jar for tests/kwriter/run-avd.sh."
-    val core = project(":core").tasks.named<Jar>("jar")
-    dependsOn(kwriterClasses, core)
-    val out = layout.buildDirectory.file("kwriter/kwriter.jar")
-    val sdk = androidComponents.sdkComponents.sdkDirectory
+    val classesJar = kwriterClasses.flatMap { it.archiveFile }
+    val coreJar = project(":core").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+    val stdlib: FileCollection = files(kotlinStdlib)
     val boot = androidComponents.sdkComponents.bootClasspath
-    val buildTools = android.buildToolsVersion
-    inputs.files(kwriterClasses, core, kotlinStdlib)
+    val out = layout.buildDirectory.file("kwriter/kwriter.jar")
+    inputs.files(classesJar, coreJar, stdlib)
     outputs.file(out)
-    doFirst {
-        val d8 =
-            sdk
-                .get()
-                .file("build-tools/$buildTools/d8")
-                .asFile.path
-        commandLine(
-            listOf(d8, "--release", "--min-api", "30", "--output", out.get().asFile.path) +
+    executable =
+        androidComponents.sdkComponents.sdkDirectory
+            .get()
+            .file("build-tools/${android.buildToolsVersion}/d8")
+            .asFile.path
+    argumentProviders.add(
+        CommandLineArgumentProvider {
+            listOf("--release", "--min-api", "30", "--output", out.get().asFile.path) +
                 boot.get().flatMap { listOf("--lib", it.asFile.path) } +
-                kwriterClasses
-                    .get()
-                    .archiveFile
-                    .get()
-                    .asFile.path +
-                core
-                    .get()
-                    .archiveFile
-                    .get()
-                    .asFile.path +
-                kotlinStdlib.files.map { it.path },
-        )
-    }
+                classesJar.get().asFile.path +
+                coreJar.get().asFile.path +
+                stdlib.files.map { it.path }
+        },
+    )
 }

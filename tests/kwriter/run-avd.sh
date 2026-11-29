@@ -31,7 +31,10 @@ A() { adb -s "$SERIAL" "$@"; }
 SU() { A shell "su -c '$1'"; }
 
 # ---- build (no device) --------------------------------------------------------------
-"$REPO/android/gradlew" -q -p "$REPO/android" :root:kwriterDexJar 2> >(grep -v -e 'etadata' -e '^Info:' -e '^Warning:' -e '^\s*at com.android.tools.r8' -e '^com.android.tools.r8' -e '^\s*at java.base' -e '^$' >&2)
+mkdir -p "$HERE/build"
+# d8 prints pages of Kotlin-metadata notes on stderr: keep them in a file, show them on failure
+"$REPO/android/gradlew" -q -p "$REPO/android" :root:kwriterDexJar 2> "$HERE/build/gradle.log" ||
+  { tail -n 40 "$HERE/build/gradle.log" >&2; exit 1; }
 rm -rf "$FX"
 mkdir -p "$FX"
 notes='{"packages":[{"user_id":0,"package_name":"org.example.notes","enabled":'
