@@ -169,8 +169,10 @@ once 3.0 ships).
     flight, batching, rollback, Undo, the B11 replay) across classes.
   - `@Suppress("TooManyFunctions")` on `JsonText.Parser`: a recursive-descent parser has one
     function per grammar rule.
-  - `@Suppress("TooManyFunctions")` on `RootConnection` (NA3.b): one suspend function per AIDL
-    call; the interface grows by one per call.
+  - `@Suppress("TooManyFunctions")` on `RootConnection` (NA3.c): it is the one Binder client,
+    with one small function per AIDL call; the calls grow with the interface.
+  - `@Suppress("TooManyFunctions")` on `RootImpl` (NA3.b, after the NA3.c merge): one
+    override per AIDL call, each one line over `RootOps` or `ServerOps`.
   - `@Suppress("TooManyFunctions")` on `FoldersViewModel` (NA3.b): one function per S3/S4
     action, each a few lines over `:core`.
   - `@Suppress("DEPRECATION")` on `AppOpsManager.unsafeCheckOpRawNoThrow` (NA3.b): the

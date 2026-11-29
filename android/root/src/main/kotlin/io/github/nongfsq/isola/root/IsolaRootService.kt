@@ -5,23 +5,32 @@ import android.os.IBinder
 import com.topjohnwu.superuser.ipc.RootService
 import io.github.nongfsq.isola.core.engine.EngineReply
 import io.github.nongfsq.isola.core.root.BackendProbe
+import io.github.nongfsq.isola.root.writer.InProcessRuleWriter
 import java.io.File
 import java.io.IOException
 
 /**
  * The libsu RootService: the app's only root path (ADR-0002 decision 1). libsu starts it
  * in a root process from the APK and the app binds it over AIDL.
+ *
+ * The rule file is written by the Kotlin writer ([InProcessRuleWriter]), which passed the
+ * differential test against `sirm.sh commit` (ADR-0002 Amendment 1). `SirmRuleWriter` stays
+ * the fallback: pass `writer = SirmRuleWriter(script)`, RootOps's default, to go back.
  */
 class IsolaRootService : RootService() {
     override fun onBind(intent: Intent): IBinder {
         val script = ScriptInstaller(assets)::verifiedPath
-        return RootImpl(RootOps(script, socket = LocalEngineSocket(), appOps = PlatformAppOps(this)))
+        val ops =
+            RootOps(script, socket = LocalEngineSocket(), writer = InProcessRuleWriter(), appOps = PlatformAppOps(this))
+        return RootImpl(ops, ServerOps(ops, script))
     }
 }
 
 /** The Binder object: [IIsolaRoot] over [RootOps], which holds the logic (and its tests). */
+@Suppress("TooManyFunctions") // One override per AIDL call; the logic is in RootOps and ServerOps.
 internal class RootImpl(
     private val ops: RootOps,
+    private val server: ServerOps,
 ) : IIsolaRoot.Stub() {
     override fun version(): Int = IIsolaRoot.VERSION
 
@@ -36,6 +45,21 @@ internal class RootImpl(
 
     override fun reload(expectedRules: Int): ExecResult = ops.reload(expectedRules)
 
+    // Version 2 (NA3.c): the server sheet, backups and diagnostics.
+    override fun legacy(): ExecResult = server.legacy()
+
+    override fun backups(): BackupsBlob = server.backups()
+
+    override fun restore(
+        file: String,
+        expectedSha: String,
+    ): CommitResult = server.restore(file, expectedSha)
+
+    override fun mounts(pkgs: Array<String>): ExecResult = server.mounts(pkgs.toList())
+
+    override fun diagnostics(): String = server.diagnostics()
+
+    // Version 2 (NA3.b): the folder tree and the All-files app-op.
     override fun listDirs(
         path: String,
         depth: Int,
@@ -52,10 +76,15 @@ internal data class RootPaths(
     /** Storage Isolation's data dir, for `.server_version`. */
     val siDir: File = File("/data/adb/storage-isolation"),
     val proc: File = File("/proc"),
+    /** Isola's data dir (sirm-contract §1), for `backups/`. */
+    val dataDir: File = File("/data/adb/storage_isolation_rule_manager"),
+    /** Storage Isolation's Zygisk module, for its version in diagnostics. */
+    val zygiskDir: File = File("/data/adb/modules/zygisk-storage-isolation"),
     /** Internal storage as root sees it, under FUSE: what `listDirs` reads. */
     val media: File = File("/data/media/0"),
 ) {
     val isolad: File get() = File(engineDir, "bin/isolad")
+    val backupDir: File get() = File(dataDir, "backups")
 }
 
 /**

@@ -7,8 +7,9 @@ import java.io.IOException
 
 /**
  * The one way the root service writes the rule file (ADR-0002 decision 2 and Amendment 1).
- * [SirmRuleWriter] is the implementation today; a Kotlin writer replaces it once it passes the
- * differential test against `sirm.sh commit` on the AVD. The contract below is what both keep.
+ * The service uses the Kotlin writer, `writer.InProcessRuleWriter`, which passed the
+ * differential test against `sirm.sh commit` on the AVD (tests/kwriter/). [SirmRuleWriter]
+ * is the fallback and RootOps's default. The contract below is what both keep.
  *
  * **Input.** [commit] takes the sha256 the caller read the file with ([expectedSha]: 64
  * lower-case hex digits, or `none` when there was no file) and the complete new file ([bytes],

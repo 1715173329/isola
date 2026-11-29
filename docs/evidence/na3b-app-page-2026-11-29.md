@@ -43,9 +43,10 @@ is waiting** (it needs the control centre's plan check and the owner's OK to ins
   fallback runs, which costs one process per package.
 - The screens on the AVD or the Pixel, TalkBack, font scale 2.0, dynamic colour, and
   reduced motion at runtime.
-- **The mount status line.** It needs NA3.c's `mounts(pkgs)`. `AppPageScreen` takes a
-  `MountCheck`; until the control centre wires it in, the line is hidden.
-- The Exports row opens nothing until S5 (NA3.c) is wired in `IsolaNavHost`.
+- **After the merge of main `18fdfea`** (NA3.a, NA3.c, na2w), the wiring is done: the S2
+  status line reads NA3.c's `mounts(pkgs)` through `:core` `MountCount` (2.1's rule), the
+  Exports row opens S5, and S6's folder pickers use `listDirs`. The combination ran only on
+  the host (`check.sh`), not on a device.
 - The server's "Added package" lines, and `/proc/<pid>/mountinfo`.
 
 ## Choices made while building

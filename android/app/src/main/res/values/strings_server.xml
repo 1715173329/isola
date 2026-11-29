@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NA3.c: S5–S7, N7 and the S4 fix. English only; the 2.1 WebUI's copy, or the addendum's,
+     or new lines marked "new". Nothing comes from Rikka's app. A file of its own, so the three
+     NA3 branches merge strings.xml without conflicts. -->
+<resources>
+    <!-- S1 entry points to S7. -->
+    <string name="cd_server_sheet">Server and backups</string>
+    <string name="cd_engine_sheet">Engine and backups</string>
+    <string name="action_details">Details</string>
+
+    <!-- S7 Server / Engine (addendum G7). -->
+    <string name="label_protections">Protections</string>
+    <string name="protections_always_on">Always on</string>
+    <string name="label_backups">Backups</string>
+    <string name="backups_loading">Loading…</string>
+    <string name="backups_none">No backups yet.</string>
+    <string name="backups_foot">Made before every change · newest 30 kept</string>
+    <string name="backup_unreadable">Unreadable</string>
+    <string name="action_restore">Restore</string>
+    <string name="cd_restore_backup">Restore the backup from %1$s</string>
+    <string name="action_copy_diagnostics">Copy diagnostics</string>
+    <!-- new: the copied text is shown under this label (N7: show what was copied). -->
+    <string name="label_copied">Copied</string>
+    <string name="msg_diagnostics_copied">Diagnostics copied</string>
+    <string name="msg_diagnostics_failed">Couldn’t collect diagnostics: %1$s</string>
+    <string name="diagnostics_header">Isola %1$s (%2$d) · Android %3$s (SDK %4$d)</string>
+    <string name="msg_rules_reloaded">Rules reloaded</string>
+    <string name="msg_server_restarted">Server restarted</string>
+    <string name="msg_restored">Backup restored. The previous rules were backed up first.</string>
+    <string name="msg_restore_failed">Couldn’t restore: %1$s</string>
+    <string name="msg_busy">A change is still applying. Try again in a moment.</string>
+
+    <!-- S4 fix: the engine runs and there is no rule file (new). -->
+    <string name="nofile_title">No rule file yet</string>
+    <string name="nofile_line">Isola Engine is ready. Create a rule file to start isolating apps.</string>
+    <string name="action_create_rule_file">Create rule file</string>
+    <string name="msg_rule_file_created">Rule file created</string>
+    <string name="msg_create_failed">Couldn’t create the rule file: %1$s</string>
+
+    <!-- S5 Exports (addendum G5). -->
+    <string name="exports_title">Exports</string>
+    <string name="exports_explainer">Copies the app\'s new files from its private storage to real storage.</string>
+    <string name="exports_label">Private → real · %1$d</string>
+    <string name="exports_none">No exports yet.</string>
+    <string name="action_new_export">New export</string>
+    <string name="cd_export">Export %1$s</string>
+    <string name="cd_delete_export">Delete export %1$s</string>
+    <string name="msg_export_on">Export on: %1$s</string>
+    <string name="msg_export_off">Export off: %1$s</string>
+    <string name="msg_export_removed">Export removed: %1$s</string>
+    <string name="msg_export_added">Export added: %1$s</string>
+
+    <!-- S6 Export editor (addendum G6). -->
+    <string name="export_from">From (private)</string>
+    <string name="export_to">To (real)</string>
+    <string name="export_choose">Choose a folder</string>
+    <string name="export_no_folders">No folders.</string>
+    <string name="export_loading">Loading…</string>
+    <string name="export_hint_duplicate">%1$s is already exported.</string>
+    <string name="export_hint_visible">%1$s already sees the real %2$s. Not needed.</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+</resources>

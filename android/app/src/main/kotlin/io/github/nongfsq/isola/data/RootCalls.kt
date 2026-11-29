@@ -26,7 +26,10 @@ sealed interface LiveRead {
         val engine: EngineSnapshot?,
     ) : LiveRead
 
-    data object NoFile : LiveRead
+    /** No rule file. [backend] says which backend runs, so the engine can offer to create one (roadmap S4). */
+    data class NoFile(
+        val backend: BackendStatus,
+    ) : LiveRead
 
     data class Invalid(
         val reason: String,
@@ -62,6 +65,7 @@ internal class RootCalls(
     suspend fun read(): LiveRead =
         try {
             val state = gateway.readState()
+            if (!state.rules.exists) return LiveRead.NoFile(backendOf(state))
             when (val parsed = parse(state.rules)) {
                 is Parsed.Problem -> {
                     parsed.read
@@ -91,12 +95,9 @@ internal class RootCalls(
         ) : Parsed
     }
 
+    /** [rules] exists here; [read] answers a missing file before it parses. */
     private fun parse(rules: RulesRead): Parsed =
         when {
-            !rules.exists -> {
-                Parsed.Problem(LiveRead.NoFile)
-            }
-
             rules.error != null -> {
                 Parsed.Problem(LiveRead.Invalid(rules.error.orEmpty()))
             }

@@ -30,6 +30,26 @@
     <string name="search_none">No app matches “%1$s”.</string>
     <string name="first_run">Flip an app\'s switch to give it its own storage.</string>
     <string name="isolate_cd">Isolate %1$s</string>
+    <string name="group_new_count">New · %1$d</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="filter_none">No app matches these filters.</string>
+
+    <!-- S1 filter menu (A5, N1; addendum F "Filter menu"). The sort labels are 2.1's. -->
+    <string name="cd_filter">Filter, sort and refresh</string>
+    <string name="filter_show">Show</string>
+    <string name="filter_user">User apps</string>
+    <string name="filter_system">System apps</string>
+    <string name="filter_isolated">Isolated</string>
+    <string name="filter_not_isolated">Not isolated</string>
+    <string name="filter_disabled">Disabled apps</string>
+    <string name="filter_no_permission">No storage permission</string>
+    <string name="filter_scoped">Scoped-storage apps</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_installed">Recently installed</string>
+    <string name="sort_updated">Recently updated</string>
+    <string name="sort_isolated_first">Isolated first</string>
+    <string name="action_refresh">Refresh</string>
 
     <!-- Row subtitles. -->
     <string name="note_own_storage">Own storage only</string>
@@ -187,8 +207,7 @@
     <string name="sheet_rename_title">Rename folder</string>
     <string name="field_folder">Folder in real storage</string>
     <string name="field_folder_hint">Pictures/WeiXin</string>
-    <string name="action_cancel">Cancel</string>
-    <string name="action_save">Save</string>
+    <!-- Cancel and Save come from strings_server.xml (NA3.c), same words. -->
 
     <!-- New: N6 inline conflict checks. -->
     <string name="path_duplicate">Already listed.</string>

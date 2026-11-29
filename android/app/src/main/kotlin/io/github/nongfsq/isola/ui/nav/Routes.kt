@@ -21,4 +21,7 @@ object Routes {
     fun app(pkg: String): String = "app/${Uri.encode(pkg)}"
 
     fun folders(pkg: String): String = "app/${Uri.encode(pkg)}/folders"
+
+    /** S5 for [pkg] (NA3.c); S2's *Exports* row navigates here. */
+    fun exports(pkg: String): String = "app/${Uri.encode(pkg)}/exports"
 }

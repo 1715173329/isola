@@ -8,6 +8,7 @@ import io.github.nongfsq.isola.core.rules.MountDirs
 import io.github.nongfsq.isola.core.rules.RuleFile
 import io.github.nongfsq.isola.core.rules.Template
 import io.github.nongfsq.isola.core.sirm.BackendKind
+import io.github.nongfsq.isola.core.sirm.SirmReply
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -204,5 +205,23 @@ class AccessTest {
         // Engines before P7 send no record.
         assertEquals(null, media("host root=magisk zygisk=magisk denylist=off"))
         assertEquals(FilterNote.NONE, SystemProviders.note(null, ProviderMode.ISOLATED))
+    }
+
+    @Test
+    fun `the mount count reads both backends' MOUNT lines as 2_1 does`() {
+        fun count(
+            text: String,
+            exit: Int = 0,
+        ) = MountCount.of(SirmReply.parse(exit, text))
+        val engine =
+            "BACKEND=engine\nMOUNT=com.example.chat 4242 Android/data/com.example.chat/sdcard isolated\n" +
+                "MOUNT=com.example.chat 4243 / normal\n"
+        assertEquals(MountCount(2, 1), count(engine))
+        val legacy =
+            "MOUNT=com.example.chat 77 /data/media/0/Android/data/com.example.chat/sdcard\n" +
+                "MOUNT=com.example.chat 78 -\n"
+        assertEquals(MountCount(2, 1), count(legacy))
+        assertEquals(MountCount(0, 0), count("SKIP=bad;name\n"))
+        assertEquals(null, count("ERROR=isolad not responding\n", exit = 1))
     }
 }

@@ -99,11 +99,11 @@ Each NA3 session owns one feature package; the shared base below is used, not co
 | Path (under `app/src/main/kotlin/io/github/nongfsq/isola/`) | What | Owner after NA2 |
 | --- | --- | --- |
 | `ui/theme/` | `IsolaTheme` (dynamic colour, teal fallback from `teal-scheme.json`), `IsolaTheme.colors` (`page`, `group`, `field`, `track`, the caution roles), type, `IsolaShapes`, `IsolaMotion` (I1 tokens, `*For(reduced)`), `LocalReducedMotion` | shared; change by agreement |
-| `ui/components/` | `IsolationSwitch` (list and page sizes), `StatusPill`, `IsolaBanner`, `IsolaSnackbarHost`, `GroupCard`, `GroupLabel`, `Modifier.groupItem` (a group drawn one lazy item at a time), `SkeletonRow`, `SearchField`, `AppIcon` (letter tile for now), `FullScreenState`, `IsolaIcons`, `IsolaLayout` | shared; add new components here |
+| `ui/components/` | `IsolationSwitch` (list and page sizes), `StatusPill`, `IsolaBanner`, `IsolaSnackbarHost`, `GroupCard`, `GroupLabel`, `Modifier.groupItem` (a group drawn one lazy item at a time), `SkeletonRow`, `SearchField` (trailing slot: S1's filter button), `AppIcon` (real icon from `LocalIconSource`, letter tile until it lands), `FullScreenState`, `IsolaIcons`, `IsolaLayout` | shared; add new components here |
 | `ui/nav/` | `Routes` and `IsolaNavHost` with the screen motion (I2) | each NA3 session adds its own `composable(...)` block; the control centre merges |
 | `ui/IsolaApp.kt` | S8 / S8b, and the one snackbar host with the event texts | shared |
-| `data/` | `RulesController` (every rule edit goes through `edit(RuleEdit)`), `RulesState` (phase, file, backend, engine, pill), `Edits`, `PackageSource`, `SnapshotStore`, `AppContainer` | shared; add edits to `Edits` |
-| `feature/list/` | S1 | NA3.a (search filters and sort, icons, label cache, new-app flags) |
+| `data/` | `RulesController` (every rule edit goes through `edit(RuleEdit)`), `RulesState` (phase, file, backend, engine, pill), `Edits`, `PackageSource` (with `LabelCache`), `IconLoader`, `SnapshotStore`, `AppContainer` | shared; add edits to `Edits` |
+| `feature/list/` | S1: search, the filter menu (`ListOptions`, `ListModels`), the *New* group (`NewApps`), frozen order | NA3.a |
 | `feature/app/` | S2: header, permission label, warnings, isolation card (status line, shared-UID members), the Access group and the system-providers sheet; `PageStatus` and the page banners S2 and S3 share | NA3.b |
 | `feature/folders/` | S3 and S4: quick picks, the folder tree from `listDirs`, crumbs, custom folders by path (add, rename, remove), the N6 conflicts banner, the preview | NA3.b |
 | `feature/server/` and others | — | NA3.c (S5–S7, backups, diagnostics, licences) |
@@ -124,10 +124,11 @@ Conventions the slice follows, and NA3 keeps:
 - Motion comes from `IsolaMotion`; check `IsolaTheme.reducedMotion` for anything that
   moves through space or repeats.
 
-What the slice leaves open: icons and the label cache, the filter menu, the server icon
-and S7 (the pill and **Details** do nothing until S7 exists), force-stopping changed
-apps after a change (2.1's "Restart apps after a change"), the package-change receiver,
-and the All-files (A) grant, which needs `manageStorageOps()` in the root service.
+What the slice leaves open: the server icon and S7 (the pill and **Details** do nothing
+until S7 exists), force-stopping changed apps after a change (2.1's "Restart apps after
+a change"), and the All-files (A) grant, which needs `manageStorageOps()` in the root
+service. NA3.a added icons, the label cache, the filter menu and the package-change
+receiver (S1 only, while it is alive).
 
 ## The rule-file tree
 

@@ -18,12 +18,14 @@ import kotlinx.coroutines.withContext
  * list"): unprivileged, so the list never waits for root. `QUERY_ALL_PACKAGES` makes every
  * package visible.
  *
- * [load] publishes twice: first with the labels it already knows (from the snapshot,
- * keyed by package and last update), then with every label loaded. NA3.a adds the
- * changed-packages refresh, the runtime receiver and the disk label cache.
+ * Labels are known from the shown table (the snapshot's) and from [labels], the disk
+ * cache, both keyed by package and last update. [load] publishes at once when every label
+ * is known; otherwise it loads the missing ones first and publishes once, so rows never
+ * re-sort because a package name turned into its label.
  */
 class PackageSource(
     private val pm: PackageManager,
+    private val labels: LabelCache? = null,
 ) {
     private val mutableApps = MutableStateFlow<List<InstalledApp>?>(null)
 
@@ -36,27 +38,40 @@ class PackageSource(
     }
 
     suspend fun load() {
-        val known = mutableApps.value.orEmpty().associateBy { it.pkg }
-        val packages = withContext(Dispatchers.IO) { installed() }
-        val first =
-            packages.map { info ->
-                val label = known[info.packageName]?.takeIf { it.lastUpdate == info.lastUpdateTime }?.label
-                toApp(info, label ?: info.packageName)
-            }
-        mutableApps.value = first
-        if (first.none { it.label == it.pkg }) return
-        mutableApps.value =
+        val shown = mutableApps.value.orEmpty()
+        val apps =
             withContext(Dispatchers.IO) {
-                packages.zip(first) { info, app ->
+                val cache = cached ?: labels?.load().orEmpty().also { cached = it }
+                val known = HashMap<String, LabelCache.Entry>(cache.size + shown.size)
+                known.putAll(cache)
+                for (app in shown) {
                     if (app.label !=
                         app.pkg
                     ) {
-                        app
-                    } else {
-                        app.copy(label = info.applicationInfo?.loadLabel(pm)?.toString() ?: app.pkg)
+                        known[app.pkg] = LabelCache.Entry(app.lastUpdate, app.label)
                     }
                 }
+                var missing = false
+                val list =
+                    installed().map { info ->
+                        val hit = known[info.packageName]?.takeIf { it.lastUpdate == info.lastUpdateTime }?.label
+                        if (hit == null) missing = true
+                        toApp(info, hit ?: info.applicationInfo?.loadLabel(pm)?.toString() ?: info.packageName)
+                    }
+                if (missing || list.size != cache.size) keepLabels(list)
+                list
             }
+        mutableApps.value = apps
+    }
+
+    /** The disk cache as last loaded or saved; read once per process. */
+    @Volatile private var cached: Map<String, LabelCache.Entry>? = null
+
+    private fun keepLabels(apps: List<InstalledApp>) {
+        val store = labels ?: return
+        val entries = apps.associate { it.pkg to LabelCache.Entry(it.lastUpdate, it.label) }
+        cached = entries
+        store.save(entries)
     }
 
     private fun installed(): List<PackageInfo> =
@@ -83,6 +98,7 @@ class PackageSource(
             grants = grants(info),
             firstInstall = info.firstInstallTime,
             lastUpdate = info.lastUpdateTime,
+            enabled = app?.enabled != false,
         )
     }
 

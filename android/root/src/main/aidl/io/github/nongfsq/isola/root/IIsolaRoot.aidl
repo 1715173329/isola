@@ -1,6 +1,7 @@
 package io.github.nongfsq.isola.root;
 
 import io.github.nongfsq.isola.root.AppOpsResult;
+import io.github.nongfsq.isola.root.BackupsBlob;
 import io.github.nongfsq.isola.root.CommitResult;
 import io.github.nongfsq.isola.root.DirsResult;
 import io.github.nongfsq.isola.root.ExecResult;
@@ -28,7 +29,25 @@ interface IIsolaRoot {
     // sirm.sh restart <expectedRules>: the backend loads the file.
     ExecResult reload(int expectedRules);
 
-    // Version 2 (NA3.b).
+    // ---- Version 2 (NA3.c): the server sheet, backups and diagnostics. Append only.
+
+    // Storage Isolation's server facts: sirm.sh status, then sirm.sh loaded, in one reply.
+    ExecResult legacy();
+
+    // The newest backups with their bytes, newest first (sirm.sh backups).
+    BackupsBlob backups();
+
+    // sirm.sh restore semantics through the RuleWriter: file must be a backup from backups(), the
+    // rule file must still have expectedSha, and the current file is backed up first.
+    CommitResult restore(String file, String expectedSha);
+
+    // sirm.sh mounts semantics: MOUNT= lines from isolad's primary records, or from /proc.
+    ExecResult mounts(in String[] pkgs);
+
+    // The N7 Copy diagnostics report, assembled here. Never the rule file's content.
+    String diagnostics();
+
+    // ---- Version 2 (NA3.b): the folder tree and the All-files app-op. Append only.
 
     // Folders under /data/media/0/<path>, depth 1 or 2, hidden ones skipped (`sirm.sh dirs`).
     // java.io in the root process; symbolic links are not followed.

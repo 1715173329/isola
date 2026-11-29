@@ -17,7 +17,8 @@ import kotlin.test.assertTrue
 class StorageOpsTest {
     private val dir: File = Files.createTempDirectory("isola-storage-test").toFile()
     private val media = File(dir, "media").apply { mkdirs() }
-    private val paths = RootPaths(File(dir, "configuration.json"), File(dir, "engine"), dir, File(dir, "proc"), media)
+    private val paths =
+        RootPaths(File(dir, "configuration.json"), File(dir, "engine"), dir, File(dir, "proc"), media = media)
 
     private fun ops(appOps: AppOpsReader = AppOpsReader { "default" }) =
         RootOps({ "/nonexistent/sirm.sh" }, paths, sh = "/bin/sh", appOps = appOps)
