@@ -120,7 +120,9 @@ public data class BackendProbe(
     val engineVersion: ExecOutput? = null,
     /**
      * Rikka's server: looked up on both backends, so the engine path can warn when it runs too.
-     * The daemon and the version file are only looked up when the engine is not the backend.
+     * On the engine path a server that starts can take up to 10 s to show here (a full /proc
+     * scan on every read cost about 36 ms on the Pixel 7). The daemon and the version file are
+     * only looked up when the engine is not the backend.
      */
     val serverPid: Int? = null,
     /** The server's `.server_version` file. */

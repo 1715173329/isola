@@ -22,11 +22,18 @@ internal object ProcScan {
                 .sorted()
         for (pid in pids) {
             if (found.size == names.size) break
-            val name = argv0(File(proc, "$pid/cmdline"))?.let { argv0 -> match(argv0, names) }
+            val name = nameOf(pid, names, proc)
             if (name != null) found.putIfAbsent(name, pid)
         }
         return found
     }
+
+    /** Which of the names [pid] runs, or null when it runs none of them or has ended. */
+    fun nameOf(
+        pid: Int,
+        names: Set<String>,
+        proc: File = File("/proc"),
+    ): String? = argv0(File(proc, "$pid/cmdline"))?.let { argv0 -> match(argv0, names) }
 
     private fun match(
         argv0: String,
@@ -42,4 +49,43 @@ internal object ProcScan {
             // The process ended while we looked.
             null
         }
+}
+
+/**
+ * One program's pid, for a read that runs often (Pixel 7, 2026-11-30: a full [ProcScan] on
+ * every `readState` took it from 2.25 ms to 37.9 ms when the program never runs, since the
+ * scan then reads every `/proc/<pid>/cmdline`).
+ *
+ * - A pid it found is checked with one `cmdline` read; when that process ended, it scans again
+ *   at once.
+ * - When the program isn't running, it scans at most once per [intervalNanos], so a program
+ *   that starts shows up within that time.
+ */
+internal class ProcessWatch(
+    private val name: String,
+    private val proc: File = File("/proc"),
+    private val intervalNanos: Long = DEFAULT_INTERVAL_NANOS,
+    private val clock: () -> Long = System::nanoTime,
+) {
+    private var pid = 0
+    private var scannedAt: Long? = null
+
+    /** The pid, or 0 when it isn't running. */
+    @Synchronized
+    fun pid(): Int {
+        val names = setOf(name)
+        val stillRunning = pid > 0 && ProcScan.nameOf(pid, names, proc) != null
+        if (!stillRunning && (pid > 0 || dueForScan())) {
+            pid = ProcScan.pids(names, proc)[name] ?: 0
+            scannedAt = clock()
+        }
+        return pid
+    }
+
+    /** No pid: scan when it never scanned, or the last scan is [intervalNanos] old. */
+    private fun dueForScan(): Boolean = scannedAt?.let { clock() - it >= intervalNanos } ?: true
+
+    companion object {
+        const val DEFAULT_INTERVAL_NANOS: Long = 10_000_000_000L
+    }
 }
