@@ -18,6 +18,28 @@
   - deleting files or rewriting history.
 
   A connected device or a root shell is not permission.
+- Standing exception (owner, 2026-11-29): the Pixel 7 test phone on USB is treated
+  like the test emulators.
+  - **Allowed without asking each step:**
+    - installing and removing the module and the app;
+    - temporary root grants;
+    - writes under `/data/adb`;
+    - restarting the server or the phone;
+    - switching Zygisk.
+  - **How:**
+    - Use fictional data only, and report the results.
+    - Before each sitting, check that `ro.product.model` is a Pixel 7.
+    - Pin every `adb` call with `-s`, under the shared `emu_lock`.
+    - Never put the serial in git.
+  - **Never touch the owner's USB guard app:** don't remove it, stop it, or change its
+    settings. If it blocks `adb`, stop and report.
+  - **Never change the screen lock**, and never try to unlock the phone. If a step fails
+    because the phone is locked, report it.
+  - **Force-stops**, including "Restart apps after a change", touch only the fictional
+    test apps.
+  - **Still asked every time:** flashing, wiping, the bootloader, accounts, personal
+    data and downloads.
+  - Every other phone stays per-step, the Pixel 11 Pro and the OnePlus included.
 
 ## Product invariants
 - Only edit `/data/adb/storage-isolation/configuration.json` and control the
