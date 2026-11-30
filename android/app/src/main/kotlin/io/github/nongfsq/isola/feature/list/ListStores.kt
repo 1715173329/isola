@@ -1,6 +1,7 @@
 package io.github.nongfsq.isola.feature.list
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.nongfsq.isola.core.apps.InstalledApp
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +53,27 @@ class ListPrefs(
             putBoolean(SCOPED, options.scopedApps)
             putString(SORT, options.sort.name)
         }
+    }
+
+    /**
+     * "Show system apps": the filter menu's *System apps* and S7's switch (NA3.d) are this one
+     * preference, so changing either shows in the other.
+     */
+    var systemApps: Boolean
+        get() = prefs.getBoolean(SYSTEM, ListOptions().systemApps)
+        set(value) = prefs.edit { putBoolean(SYSTEM, value) }
+
+    /**
+     * Calls [onChange] on the main thread whenever [systemApps] changes, until closed. The
+     * returned object holds the listener (preferences keep only a weak reference to it).
+     */
+    fun watchSystemApps(onChange: (Boolean) -> Unit): AutoCloseable {
+        val listener =
+            SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+                if (key == SYSTEM) onChange(p.getBoolean(SYSTEM, ListOptions().systemApps))
+            }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
     private companion object {

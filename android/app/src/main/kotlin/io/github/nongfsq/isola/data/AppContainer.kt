@@ -3,6 +3,8 @@ package io.github.nongfsq.isola.data
 import android.app.Application
 import android.os.SystemClock
 import io.github.nongfsq.isola.core.snapshot.Snapshot
+import io.github.nongfsq.isola.feature.settings.AppRestarter
+import io.github.nongfsq.isola.feature.settings.SettingsPrefs
 import io.github.nongfsq.isola.root.RootConnection
 import io.github.nongfsq.isola.root.RootState
 import kotlinx.coroutines.CompletableDeferred
@@ -30,8 +32,19 @@ class AppContainer(
     private val scope: CoroutineScope = MainScope(),
 ) {
     val root = RootConnection(app, scope)
-    val rules = RulesController(root, scope, SystemClock::elapsedRealtime)
     val packages = PackageSource(app.packageManager, LabelCache(app.filesDir))
+
+    /** S7's own settings (NA3.d); "Show system apps" is S1's filter preference. */
+    val settings = SettingsPrefs(app)
+    private val restarter =
+        AppRestarter(
+            enabled = { withContext(Dispatchers.IO) { settings.restartApps } },
+            apps = { packages.apps.value.orEmpty() },
+            gateway = root,
+            scope = scope,
+            keep = setOf(app.packageName),
+        )
+    val rules = RulesController(root, scope, SystemClock::elapsedRealtime, onApplied = restarter)
     val icons = IconLoader(app.packageManager, app.cacheDir, packages)
     private val snapshots = SnapshotStore(app.filesDir)
 

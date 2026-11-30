@@ -31,6 +31,7 @@ import io.github.nongfsq.isola.feature.app.ProcessCount
 import io.github.nongfsq.isola.feature.exports.ExportsScreen
 import io.github.nongfsq.isola.feature.exports.FolderSource
 import io.github.nongfsq.isola.feature.folders.FoldersScreen
+import io.github.nongfsq.isola.feature.licences.LicencesScreen
 import io.github.nongfsq.isola.feature.list.ListScreen
 import io.github.nongfsq.isola.ui.theme.IsolaMotion
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
@@ -66,6 +67,7 @@ fun IsolaNavHost(
             FoldersScreen(container, pkg = entry.pkgArg(), onBack = { nav.popBackStack() })
         }
         exportsPage(container, nav)
+        composable(Routes.LICENCES) { LicencesScreen(onBack = { nav.popBackStack() }) }
     }
 }
 

@@ -22,7 +22,7 @@ class IsolaRootService : RootService() {
         val script = ScriptInstaller(assets)::verifiedPath
         val ops =
             RootOps(script, socket = LocalEngineSocket(), writer = InProcessRuleWriter(), appOps = PlatformAppOps(this))
-        return RootImpl(ops, ServerOps(ops, script))
+        return RootImpl(ops, ServerOps(ops, script), SettingsOps(script))
     }
 }
 
@@ -31,6 +31,7 @@ class IsolaRootService : RootService() {
 internal class RootImpl(
     private val ops: RootOps,
     private val server: ServerOps,
+    private val settings: SettingsOps,
 ) : IIsolaRoot.Stub() {
     override fun version(): Int = IIsolaRoot.VERSION
 
@@ -66,6 +67,11 @@ internal class RootImpl(
     ): DirsResult = ops.listDirs(path, depth)
 
     override fun manageStorageOps(packages: Array<String>): AppOpsResult = ops.manageStorageOps(packages)
+
+    // Version 2 (NA3.d): the S7 settings.
+    override fun setNotify(on: Boolean): ExecResult = settings.setNotify(on)
+
+    override fun forceStop(pkgs: Array<String>): ExecResult = settings.forceStop(pkgs.toList())
 }
 
 /** Where the root service looks. Tests point it at a temp directory. */

@@ -9,6 +9,9 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- "Ask about new apps" (S7, addendum G7): Android 13+ asks before an app may notify. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:name=".IsolaApplication"
         android:allowBackup="false"

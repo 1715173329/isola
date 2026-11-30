@@ -106,7 +106,9 @@ Each NA3 session owns one feature package; the shared base below is used, not co
 | `feature/list/` | S1: search, the filter menu (`ListOptions`, `ListModels`), the *New* group (`NewApps`), frozen order | NA3.a |
 | `feature/app/` | S2: header, permission label, warnings, isolation card (status line, shared-UID members), the Access group and the system-providers sheet; `PageStatus` and the page banners S2 and S3 share | NA3.b |
 | `feature/folders/` | S3 and S4: quick picks, the folder tree from `listDirs`, crumbs, custom folders by path (add, rename, remove), the N6 conflicts banner, the preview | NA3.b |
-| `feature/server/` and others | — | NA3.c (S5–S7, backups, diagnostics, licences) |
+| `feature/server/`, `feature/backup/`, `feature/exports/` | S5–S7: exports, the server sheet, backups, diagnostics | NA3.c |
+| `feature/settings/` | S7's Settings rows (`SettingsRows`, the `POST_NOTIFICATIONS` ask), `SettingsPrefs`, `AppRestarter` (the `RulesController` hook behind "Restart apps after a change"), the Licences row | NA3.d |
+| `feature/licences/` | S9: the notices `generate<Variant>Licences` writes from the resolved runtime classpath (`app/licences/notices.txt` maps each Maven group to its licence; a shipped group without one fails the build) | NA3.d |
 
 Conventions the slice follows, and NA3 keeps:
 
@@ -124,10 +126,10 @@ Conventions the slice follows, and NA3 keeps:
 - Motion comes from `IsolaMotion`; check `IsolaTheme.reducedMotion` for anything that
   moves through space or repeats.
 
-What the slice leaves open: the server icon and S7 (the pill and **Details** do nothing
-until S7 exists), force-stopping changed apps after a change (2.1's "Restart apps after
-a change"), and the All-files (A) grant, which needs `manageStorageOps()` in the root
-service. NA3.a added icons, the label cache, the filter menu and the package-change
+What the slice left open is built: S7 (NA3.c), force-stopping changed apps after a change
+(NA3.d, 2.1's "Restart apps after a change", through `RulesController`'s `AppliedHook`), and
+the All-files (A) grant (NA3.b's `manageStorageOps()`). "Show system apps" in S7 and the
+filter menu's *System apps* are one preference (`ListPrefs.systemApps`). NA3.a added icons, the label cache, the filter menu and the package-change
 receiver (S1 only, while it is alive).
 
 ## The rule-file tree

@@ -12,9 +12,12 @@ import io.github.nongfsq.isola.core.backup.Backups
 import io.github.nongfsq.isola.core.engine.EngineReply
 import io.github.nongfsq.isola.core.engine.EngineSnapshot
 import io.github.nongfsq.isola.core.root.EngineCommand
+import io.github.nongfsq.isola.core.root.ExecOutput
 import io.github.nongfsq.isola.core.root.RootGateway
 import io.github.nongfsq.isola.core.root.RootUnavailableException
 import io.github.nongfsq.isola.core.root.ServerGateway
+import io.github.nongfsq.isola.core.root.SettingsGateway
+import io.github.nongfsq.isola.core.root.notifySetting
 import io.github.nongfsq.isola.core.sirm.BackendKind
 import io.github.nongfsq.isola.core.sirm.EngineView
 import io.github.nongfsq.isola.core.sirm.ServerFactsBuilder
@@ -45,6 +48,7 @@ class ServerViewModel(
     private val packages: PackageSource,
     private val root: RootGateway,
     private val server: ServerGateway,
+    private val settings: SettingsGateway,
 ) : ViewModel() {
     private data class Extra(
         val legacy: SirmReply? = null,
@@ -52,6 +56,9 @@ class ServerViewModel(
         val backups: BackupsUi = BackupsUi.Loading,
         val copied: String? = null,
         val collecting: Boolean = false,
+        /** The module's notify setting (`NOTIFY=` of `sirm.sh status`); null until read. */
+        val notify: Boolean? = null,
+        val notifyBusy: Boolean = false,
     )
 
     private val extra = MutableStateFlow(Extra())
@@ -72,8 +79,14 @@ class ServerViewModel(
                         val out = root.engine(EngineCommand.RULES)
                         val reply = EngineReply.parse(out.exit, out.stdoutText, out.stderrText) as? EngineReply.Ok
                         extra.update { it.copy(engineRules = reply?.let(EngineSnapshot::from)) }
-                    } else {
-                        extra.update { it.copy(legacy = SirmReply.of(server.legacy())) }
+                    }
+                    // `sirm.sh status` has NOTIFY= on both backends (NA3.d); the status card uses the rest.
+                    val legacy = server.legacy()
+                    extra.update {
+                        it.copy(
+                            legacy = if (s.engineBackend) null else SirmReply.of(legacy),
+                            notify = if (it.notifyBusy) it.notify else notifySetting(legacy.stdoutText),
+                        )
                     }
                     val list = server.backups()
                     val apps = packages.apps.value.orEmpty()
@@ -83,6 +96,26 @@ class ServerViewModel(
                     extra.update { it.copy(backups = BackupsUi.Rows(emptyList())) }
                 }
             }
+    }
+
+    /** "Ask about new apps" (NA3.d): `sirm.sh notify on|off`; the switch shows the reply's `NOTIFY=`. */
+    fun setNotify(on: Boolean) {
+        if (extra.value.notifyBusy) return
+        val was = extra.value.notify
+        extra.update { it.copy(notify = on, notifyBusy = true) }
+        viewModelScope.launch {
+            val next =
+                try {
+                    val out = settings.setNotify(on)
+                    notifySetting(out.stdoutText).also {
+                        if (it == null) rules.notice(app.getString(R.string.msg_notify_failed, failure(out)))
+                    } ?: was
+                } catch (e: RootUnavailableException) {
+                    rules.notice(app.getString(R.string.msg_notify_failed, e.message.orEmpty()))
+                    was
+                }
+            extra.update { it.copy(notify = next, notifyBusy = false) }
+        }
     }
 
     /** The sheet closed: the copied text is not kept for next time. */
@@ -210,6 +243,8 @@ class ServerViewModel(
             backups = e.backups,
             copied = e.copied,
             collecting = e.collecting,
+            notify = e.notify,
+            notifyBusy = e.notifyBusy,
         )
     }
 
@@ -217,3 +252,7 @@ class ServerViewModel(
         const val CLIP_LABEL = "Isola diagnostics"
     }
 }
+
+/** Why a `sirm.sh` call gave no answer: its `ERROR=`, else stderr, else the exit code. */
+private fun failure(out: ExecOutput): String =
+    SirmReply.of(out).error ?: out.stderrText.trim().ifEmpty { "exit ${out.exit}" }

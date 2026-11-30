@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -110,6 +111,15 @@ class ListViewModel(
             // The known set first: the first frame waits for the options, so it never lacks the New group.
             newApps.load()
             options.value = withContext(Dispatchers.IO) { prefs.load() }
+            // S7's "Show system apps" is the same preference (NA3.d).
+            addCloseable(
+                prefs.watchSystemApps { on ->
+                    if (options.value?.systemApps != on) {
+                        options.update { it?.copy(systemApps = on) }
+                        resort()
+                    }
+                },
+            )
         }
         // The first live read replaces the snapshot; re-group then, unless the user already changed something.
         rules.state

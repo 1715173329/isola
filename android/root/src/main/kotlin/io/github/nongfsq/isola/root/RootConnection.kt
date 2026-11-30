@@ -19,6 +19,7 @@ import io.github.nongfsq.isola.core.root.RootGateway
 import io.github.nongfsq.isola.core.root.RootRead
 import io.github.nongfsq.isola.core.root.RootUnavailableException
 import io.github.nongfsq.isola.core.root.ServerGateway
+import io.github.nongfsq.isola.core.root.SettingsGateway
 import io.github.nongfsq.isola.core.sirm.CommitOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +58,8 @@ class RootConnection(
     private val context: Context,
     private val scope: CoroutineScope,
 ) : RootGateway,
-    ServerGateway {
+    ServerGateway,
+    SettingsGateway {
     private val mutableState = MutableStateFlow<RootState>(RootState.Connecting)
     val state: StateFlow<RootState> = mutableState.asStateFlow()
 
@@ -189,6 +191,12 @@ class RootConnection(
 
     override suspend fun manageStorageOps(packages: List<String>): Map<String, ManageMode> =
         call("manageStorageOps", { it.micros }) { it.manageStorageOps(packages.toTypedArray()) }.toModes()
+
+    override suspend fun setNotify(on: Boolean): ExecOutput =
+        call("setNotify", { it.micros }) { it.setNotify(on).toOutput() }
+
+    override suspend fun forceStop(pkgs: List<String>): ExecOutput =
+        call("forceStop", { it.micros }) { it.forceStop(pkgs.toTypedArray()).toOutput() }
 
     companion object {
         /** Logcat tag of the per-call timings: `<call> app_us=<n> root_us=<n>`. */

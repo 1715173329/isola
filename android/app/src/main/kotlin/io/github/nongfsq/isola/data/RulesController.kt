@@ -5,6 +5,7 @@ import io.github.nongfsq.isola.core.root.RootUnavailableException
 import io.github.nongfsq.isola.core.root.RulesRead
 import io.github.nongfsq.isola.core.rules.RuleFile
 import io.github.nongfsq.isola.core.sirm.BackendKind
+import io.github.nongfsq.isola.core.sirm.BackendStatus
 import io.github.nongfsq.isola.core.sirm.CommitOutcome
 import io.github.nongfsq.isola.core.undo.UndoResult
 import io.github.nongfsq.isola.core.undo.UndoState
@@ -49,6 +50,8 @@ class RulesController(
     private val clock: () -> Long,
     private val appliedHoldMillis: Long = IsolaMotion.APPLIED_HOLD_MILLIS,
     private val batchMillis: Long = BATCH_MILLIS,
+    /** Told of every edit the pump saved (NA3.d: "Restart apps after a change"). */
+    private val onApplied: AppliedHook = AppliedHook.None,
 ) {
     private val calls = RootCalls(gateway)
     private val mutableState = MutableStateFlow(RulesState())
@@ -365,6 +368,7 @@ class RulesController(
     /** One commit, then the reload. Returns the status, or null when the pump must stop. */
     private suspend fun writeOnce(target: RuleFile): ApplyStatus? {
         val sha = mutableState.value.diskSha ?: return null
+        val before = mutableState.value.disk
         val outcome =
             try {
                 calls.commit(sha, target)
@@ -390,6 +394,9 @@ class RulesController(
                 }
             }
         val status = if (saved) guarded { reloadStep(target, startStopped = false) } else null
+        if (before != null && status != null && status !is ApplyStatus.NotApplied) {
+            onApplied.applied(before, target, loaded = status == ApplyStatus.Applied, mutableState.value.backend)
+        }
         return status?.takeIf { it !is ApplyStatus.NotApplied }
     }
 
@@ -507,5 +514,23 @@ class RulesController(
 
         /** Long enough for a second quick tap to join the first commit; short against the Undo window. */
         const val BATCH_MILLIS = 150L
+    }
+}
+
+/**
+ * Told when the pump saved an edit (or an Undo): [before] was on disk, [after] is now. [loaded]
+ * says the backend loaded it; otherwise it was only saved, and [backend] says why.
+ * Called on the controller's thread; it must not block.
+ */
+fun interface AppliedHook {
+    fun applied(
+        before: RuleFile,
+        after: RuleFile,
+        loaded: Boolean,
+        backend: BackendStatus?,
+    )
+
+    companion object {
+        val None: AppliedHook = AppliedHook { _, _, _, _ -> }
     }
 }

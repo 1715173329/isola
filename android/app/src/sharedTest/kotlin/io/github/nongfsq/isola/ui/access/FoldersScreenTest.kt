@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.nongfsq.isola.core.access.FolderConflict
@@ -149,8 +150,9 @@ class FoldersScreenTest {
         }
         // The banner's line and the row's subtitle say the same thing.
         assertEquals(2, compose.onAllNodesWithTextCount("Books/Novels is inside Books."))
-        compose.onNodeWithText("Fix").performClick()
-        compose.onNodeWithContentDescription("Remove Books/Novels").performClick()
+        // On a phone the custom rows sit below the fold: scroll each target into view first.
+        compose.onNodeWithText("Fix").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove Books/Novels").performScrollTo().performClick()
         assertEquals(1, tidied)
         assertEquals("Books/Novels", removed)
     }

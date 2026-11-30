@@ -1,0 +1,36 @@
+# The licence of each Maven group that ships in the APK (S9, addendum G9).
+# `<group> | <licence>`: the licence is a text file in this folder.
+androidx.activity | Apache-2.0
+androidx.annotation | Apache-2.0
+androidx.appcompat | Apache-2.0
+androidx.arch.core | Apache-2.0
+androidx.autofill | Apache-2.0
+androidx.collection | Apache-2.0
+androidx.compose.animation | Apache-2.0
+androidx.compose.foundation | Apache-2.0
+androidx.compose.material | Apache-2.0
+androidx.compose.material3 | Apache-2.0
+androidx.compose.runtime | Apache-2.0
+androidx.compose.ui | Apache-2.0
+androidx.concurrent | Apache-2.0
+androidx.core | Apache-2.0
+androidx.customview | Apache-2.0
+androidx.emoji2 | Apache-2.0
+androidx.graphics | Apache-2.0
+androidx.interpolator | Apache-2.0
+androidx.lifecycle | Apache-2.0
+androidx.navigation | Apache-2.0
+androidx.navigationevent | Apache-2.0
+androidx.profileinstaller | Apache-2.0
+androidx.savedstate | Apache-2.0
+androidx.startup | Apache-2.0
+androidx.tracing | Apache-2.0
+androidx.vectordrawable | Apache-2.0
+androidx.versionedparcelable | Apache-2.0
+androidx.window | Apache-2.0
+com.github.topjohnwu.libsu | Apache-2.0  # its POM names none; the libsu repository is Apache-2.0
+com.google.guava | Apache-2.0
+org.jetbrains | Apache-2.0
+org.jetbrains.kotlin | Apache-2.0
+org.jetbrains.kotlinx | Apache-2.0
+org.jspecify | Apache-2.0

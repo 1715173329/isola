@@ -56,4 +56,14 @@ interface IIsolaRoot {
     // The MANAGE_EXTERNAL_STORAGE app-op of each package (`sirm.sh appinfo`): AppOpsManager as
     // root, falling back to `cmd appops get` for a package where that fails.
     AppOpsResult manageStorageOps(in String[] packages);
+
+    // ---- Version 2 (NA3.d): the S7 settings. Append only.
+
+    // sirm.sh notify on|off: the module's "Ask about new apps" setting. Replies NOTIFY= and
+    // WATCH_PID=, as sirm.sh status does.
+    ExecResult setNotify(boolean on);
+
+    // sirm.sh force-stop <pkg>...: am force-stop --user 0 for each package. A name that is not a
+    // package name gets SKIP= and reaches no program.
+    ExecResult forceStop(in String[] pkgs);
 }

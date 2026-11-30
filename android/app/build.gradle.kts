@@ -200,6 +200,94 @@ abstract class CheckNoInternet : DefaultTask() {
     }
 }
 
+/**
+ * S9 Licences (addendum G9): what ships in the APK, from the variant's resolved runtime
+ * classpath. Every external module's Maven group needs a line in `licences/notices.txt`
+ * (`<group> | <licence>`, the licence a file in `licences/`), or the build and `check` fail.
+ * Writes `licences/index.tsv` (group, licence, then `module version` pairs) and the licence
+ * texts into the variant's assets. Platforms (BOMs) ship nothing and are left out; the
+ * project's own modules are Isola's (MIT).
+ */
+abstract class GenerateLicences : DefaultTask() {
+    /** `group:module:version` of every external module the variant ships. */
+    @get:Input
+    abstract val modules: ListProperty<String>
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val notices: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val texts: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val known =
+            notices
+                .get()
+                .asFile
+                .readLines()
+                .map { it.substringBefore('#').trim() }
+                .filter { it.isNotEmpty() }
+                .associate { line ->
+                    val parts = line.split('|').map { it.trim() }
+                    if (parts.size != 2 || parts.any { it.isEmpty() }) {
+                        throw GradleException("licences/notices.txt: expected `<group> | <licence>`: $line")
+                    }
+                    parts[0] to parts[1]
+                }
+        val byGroup =
+            modules
+                .get()
+                .map { it.split(':') }
+                .groupBy({ it[0] }, { it[1] to it[2] })
+                .toSortedMap()
+        val missing = byGroup.keys.filter { it !in known }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "No licence entry in licences/notices.txt for these shipped groups: ${missing.joinToString()}",
+            )
+        }
+        val out = outputDir.get().asFile.resolve("licences")
+        out.deleteRecursively()
+        out.mkdirs()
+        val used = sortedSetOf<String>()
+        val index =
+            byGroup.map { (group, list) ->
+                val licence = known.getValue(group)
+                if (!texts
+                        .get()
+                        .asFile
+                        .resolve("$licence.txt")
+                        .isFile
+                ) {
+                    throw GradleException("licences/$licence.txt is missing (named for $group)")
+                }
+                used += licence
+                // A Kotlin Multiplatform module and its -android or -jvm artifact are one library.
+                val names = list.map { it.first }.toSet()
+                val shown =
+                    list
+                        .distinct()
+                        .filterNot { (m, _) -> "$m-android" in names || "$m-jvm" in names }
+                        .sortedBy { it.first }
+                (listOf(group, licence) + shown.map { (m, v) -> "$m $v" }).joinToString("\t")
+            }
+        out.resolve("index.tsv").writeText(index.joinToString("\n", postfix = "\n"))
+        used.forEach {
+            texts
+                .get()
+                .asFile
+                .resolve("$it.txt")
+                .copyTo(out.resolve("$it.txt"))
+        }
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         val name = variant.name.replaceFirstChar { it.uppercase() }
@@ -211,5 +299,50 @@ androidComponents {
                 marker.set(layout.buildDirectory.file("reports/no-internet/${variant.name}.txt"))
             }
         tasks.named("check") { dependsOn(task) }
+
+        val runtime = variant.runtimeConfiguration
+        val licences =
+            tasks.register<GenerateLicences>("generate${name}Licences") {
+                group = "verification"
+                description = "Lists the licences of what the ${variant.name} APK ships; fails on a missing entry."
+                modules.set(
+                    runtime.incoming.resolutionResult.rootComponent
+                        .map { root -> shippedModules(root) },
+                )
+                notices.set(layout.projectDirectory.file("licences/notices.txt"))
+                texts.set(layout.projectDirectory.dir("licences"))
+                outputDir.set(layout.buildDirectory.dir("generated/licences/${variant.name}"))
+            }
+        variant.sources.assets?.addGeneratedSourceDirectory(licences, GenerateLicences::outputDir)
+        tasks.named("check") { dependsOn(licences) }
     }
+}
+
+/** Every external module in the graph under [root], as `group:module:version`, platforms left out. */
+fun shippedModules(root: org.gradle.api.artifacts.result.ResolvedComponentResult): List<String> {
+    val seen = mutableSetOf<org.gradle.api.artifacts.component.ComponentIdentifier>()
+    val queue = ArrayDeque(listOf(root))
+    val out = sortedSetOf<String>()
+    while (queue.isNotEmpty()) {
+        val c = queue.removeFirst()
+        if (!seen.add(c.id)) continue
+        val id = c.id
+        val platform =
+            c.variants.any { v ->
+                v.attributes.keySet().any { key ->
+                    key.name == "org.gradle.category" &&
+                        v.attributes
+                            .getAttribute(key)
+                            .toString()
+                            .let { it == "platform" || it == "enforced-platform" }
+                }
+            }
+        if (id is org.gradle.api.artifacts.component.ModuleComponentIdentifier && !platform) {
+            out += "${id.group}:${id.module}:${id.version}"
+        }
+        c.dependencies
+            .filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>()
+            .forEach { queue += it.selected }
+    }
+    return out.toList()
 }

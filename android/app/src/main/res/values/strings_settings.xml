@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- S7's Settings rows and S9 Licences (NA3.d, addendum G7 items 3 and 6, G9). -->
+<resources>
+    <string name="label_settings">Settings</string>
+    <string name="setting_notify">Ask about new apps</string>
+    <string name="setting_notify_blocked">Notifications are off for Isola</string>
+    <string name="action_notification_settings">Settings</string>
+    <string name="setting_system_apps">Show system apps</string>
+    <string name="setting_restart_apps">Restart apps after a change</string>
+    <string name="msg_notify_failed">Couldn’t change the setting: %1$s</string>
+
+    <string name="licences_title">Licences</string>
+    <string name="licences_loading">Loading…</string>
+    <string name="licences_texts">Licence texts</string>
+    <string name="licence_apache">Apache License 2.0</string>
+</resources>

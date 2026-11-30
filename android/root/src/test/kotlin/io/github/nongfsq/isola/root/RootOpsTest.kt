@@ -92,6 +92,8 @@ class RootOpsTest {
         RootOps(scriptPath, paths, socket, SirmRuleWriter(scriptPath, sh = "/bin/sh"), sh = "/bin/sh")
     }
 
+    private fun settings() = SettingsOps({ script.path }, sh = "/bin/sh")
+
     private fun calls(): String = if (log.exists()) log.readText() else ""
 
     @AfterTest
@@ -153,6 +155,28 @@ class RootOpsTest {
         ops().reload(4)
         ops().reload(-1)
         assertEquals("sirm restart 4\nsirm restart 0\n", calls())
+    }
+
+    @Test
+    fun `setNotify runs notify on or off`() {
+        settings().setNotify(true)
+        settings().setNotify(false)
+        assertEquals("sirm notify on\nsirm notify off\n", calls())
+    }
+
+    @Test
+    fun `forceStop passes only package names to force-stop, once each, and skips the rest`() {
+        val out = settings().forceStop(listOf("com.example.chat", "bad name", "com.example.chat", "x;id", "a.b"))
+        assertEquals("sirm force-stop com.example.chat a.b\n", calls())
+        assertTrue(out.stdout.decodeToString().startsWith("SKIP=bad name\nSKIP=x;id\n"))
+    }
+
+    @Test
+    fun `forceStop with no package name runs nothing`() {
+        val out = settings().forceStop(listOf("", "a b"))
+        assertEquals("", calls())
+        assertEquals(0, out.exit)
+        assertEquals("SKIP=\nSKIP=a b\n", out.stdout.decodeToString())
     }
 
     @Test

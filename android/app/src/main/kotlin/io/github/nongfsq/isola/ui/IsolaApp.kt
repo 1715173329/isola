@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.rememberNavController
 import io.github.nongfsq.isola.R
 import io.github.nongfsq.isola.core.sirm.BackendKind
 import io.github.nongfsq.isola.data.AppContainer
@@ -37,6 +38,7 @@ import io.github.nongfsq.isola.ui.components.LocalIconSource
 import io.github.nongfsq.isola.ui.components.LocalIsolaSnackbar
 import io.github.nongfsq.isola.ui.components.SnackbarMessage
 import io.github.nongfsq.isola.ui.nav.IsolaNavHost
+import io.github.nongfsq.isola.ui.nav.Routes
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
 import kotlinx.coroutines.launch
 
@@ -77,7 +79,11 @@ fun IsolaApp(container: AppContainer) {
                     LocalIconSource provides container.icons,
                     LocalIsolaSnackbar provides snackbar,
                 ) {
-                    ServerSheetHost(container) { IsolaNavHost(container) }
+                    // One controller for both, so the sheet's Licences row can open S9 (NA3.d).
+                    val nav = rememberNavController()
+                    ServerSheetHost(container, onOpenLicences = { nav.navigate(Routes.LICENCES) }) {
+                        IsolaNavHost(container, nav = nav)
+                    }
                 }
             }
         }

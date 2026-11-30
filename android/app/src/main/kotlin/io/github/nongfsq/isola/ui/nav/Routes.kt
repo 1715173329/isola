@@ -8,7 +8,7 @@ import android.net.Uri
  *
  * NA3 adds its destinations in [IsolaNavHost], one `composable` block per feature package:
  * NA3.b `app/{pkg}` (replacing the slice's page) and `app/{pkg}/folders`, NA3.c
- * `app/{pkg}/exports` and `licences`.
+ * `app/{pkg}/exports`, NA3.d `licences` (opened from S7's Licences row).
  */
 object Routes {
     const val LIST: String = "list"

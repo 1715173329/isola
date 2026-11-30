@@ -1,5 +1,6 @@
 package io.github.nongfsq.isola.core.rules
 
+import io.github.nongfsq.isola.core.access.AccessFile
 import io.github.nongfsq.isola.core.json.JsonArray
 import io.github.nongfsq.isola.core.json.JsonBoolean
 import io.github.nongfsq.isola.core.json.JsonNumber
@@ -122,26 +123,14 @@ public object Exports {
 /** S6's rules (addendum G6): where the app's private folders are, the hint line, and Save. */
 public object ExportEditor {
     /**
-     * Where [name]'s private storage is, relative to `/data/media/0`, one per member package:
-     * the rule's `redirect_target`, else the file's `default_target`, else
-     * `Android/data/%s/sdcard`, with `%s` the package (the 2.1 WebUI's `privRoot`).
+     * Where [name]'s private storage is, relative to `/data/media/0`, one per member package.
+     * The one source is [AccessFile.privateRoots] (the 2.1 WebUI's `privRoot`), shared with S3.
      */
     public fun privateRoots(
         file: RuleFile,
         name: String,
         members: List<String>,
-    ): List<String> {
-        val root = file.rootObject()
-        val rule =
-            (root["packages"] as? JsonArray)?.items.orEmpty().filterIsInstance<JsonObject>().firstOrNull {
-                it.isUser0() && (it["package_name"] as? JsonString)?.value == name
-            }
-        val pattern =
-            (rule?.get("redirect_target") as? JsonString)?.value?.takeIf { it.isNotEmpty() }
-                ?: (root["default_target"] as? JsonString)?.value?.takeIf { it.isNotEmpty() }
-                ?: "Android/data/%s/sdcard"
-        return members.map { pattern.replace("%s", it) }
-    }
+    ): List<String> = AccessFile.privateRoots(file, name, members)
 
     /** The S6 hint line, in `caution` (addendum G6), or null when there is nothing to say. */
     public sealed interface Hint {

@@ -51,6 +51,8 @@ import io.github.nongfsq.isola.core.sirm.ServerFacts
 import io.github.nongfsq.isola.data.AppContainer
 import io.github.nongfsq.isola.feature.backup.BackupsSection
 import io.github.nongfsq.isola.feature.backup.BackupsUi
+import io.github.nongfsq.isola.feature.settings.LicencesRow
+import io.github.nongfsq.isola.feature.settings.SettingsRows
 import io.github.nongfsq.isola.ui.components.GroupCard
 import io.github.nongfsq.isola.ui.components.GroupLabel
 import io.github.nongfsq.isola.ui.components.IsolaIcons
@@ -74,6 +76,7 @@ val LocalOpenServer = staticCompositionLocalOf<(() -> Unit)?> { null }
 @Composable
 fun ServerSheetHost(
     container: AppContainer,
+    onOpenLicences: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -91,6 +94,7 @@ fun ServerSheetHost(
                             container.packages,
                             container.root,
                             container.root,
+                            container.root,
                         )
                     }
                 },
@@ -106,8 +110,18 @@ fun ServerSheetHost(
     ) {
         ServerSheetContent(
             ui,
-            ServerActions(onAction = vm::runAction, onRestore = vm::restore, onCopyDiagnostics = vm::copyDiagnostics),
+            ServerActions(
+                onAction = vm::runAction,
+                onRestore = vm::restore,
+                onCopyDiagnostics = vm::copyDiagnostics,
+                onOpenLicences = {
+                    open = false
+                    vm.closed()
+                    onOpenLicences()
+                },
+            ),
             Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding(),
+            settings = { SettingsRows(ui.notify, ui.notifyBusy, vm::setNotify) },
         )
     }
 }
@@ -124,20 +138,29 @@ data class ServerUi(
     /** The last text Copy diagnostics put on the clipboard, shown as it was copied (N7). */
     val copied: String? = null,
     val collecting: Boolean = false,
+    /** "Ask about new apps" (NA3.d): the module's notify setting; null until read. */
+    val notify: Boolean? = null,
+    val notifyBusy: Boolean = false,
 )
 
 data class ServerActions(
     val onAction: () -> Unit = {},
     val onRestore: (String) -> Unit = {},
     val onCopyDiagnostics: () -> Unit = {},
+    /** G7 item 6; null leaves the Licences row out. */
+    val onOpenLicences: (() -> Unit)? = null,
 )
 
-/** S7's content: title and pill, the status card, protections, backups, Copy diagnostics. */
+/**
+ * S7's content in addendum G7's order: title and pill, the status card, protections, the
+ * [settings] group (NA3.d's `SettingsRows`), backups, Copy diagnostics, then Licences.
+ */
 @Composable
 fun ServerSheetContent(
     ui: ServerUi,
     actions: ServerActions,
     modifier: Modifier = Modifier,
+    settings: @Composable () -> Unit = {},
 ) {
     val name = stringResource(if (ui.engine) R.string.backend_engine else R.string.backend_server)
     Column(
@@ -180,8 +203,10 @@ fun ServerSheetContent(
                 }
             }
         }
+        settings()
         BackupsSection(ui.backups, enabled = !ui.applying, onRestore = actions.onRestore)
         Diagnostics(ui, actions.onCopyDiagnostics)
+        actions.onOpenLicences?.let { LicencesRow(it) }
     }
 }
 
