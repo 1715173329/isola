@@ -32,6 +32,7 @@ struct shim_boot_facts {
 
 enum shim_verdict {
   SHIM_ARM,           // load the dex and hook
+  SHIM_IDLE_NO_STATE, // the breaker's state could not be saved, so arming would fail open
   SHIM_IDLE_DISABLED, // the module is being turned off or removed
   SHIM_IDLE_OFF,      // tripped earlier; stays off until shim/off is removed
   SHIM_IDLE_SDK,      // below SDK 37
@@ -54,5 +55,30 @@ static inline bool shim_verdict_trips(enum shim_verdict v) {
 // and a reason that service.sh turns into the module description. `sdk` fills "sdk N".
 // Returns the number of bytes written, as snprintf does.
 int shim_status_line(enum shim_verdict v, int sdk, char *out, size_t n);
+
+// Re-entry guard (security review S1). Each thread records the receiver and method of the
+// call the hook is passing on. If the hook is entered again for the same pair before that
+// call returns, the hook chain has looped back to it (another hook saved the hook as its
+// "next" and sits below it too). The hook then makes the call itself without any hook
+// (shim.c's bottom()), which ends the loop. Keyed on (receiver, method), not on the
+// va_list, so a hook that forwards a fresh va_list can't defeat it.
+struct shim_guard {
+  const void *obj;
+  const void *mid;
+};
+
+static inline bool shim_guard_reentered(const struct shim_guard *g, const void *obj, const void *mid) {
+  return obj != NULL && g->obj == obj && g->mid == mid;
+}
+
+// Marks (obj, mid) as passing on; returns the previous mark for shim_guard_leave().
+static inline struct shim_guard shim_guard_enter(struct shim_guard *g, const void *obj, const void *mid) {
+  struct shim_guard saved = *g;
+  g->obj = obj;
+  g->mid = mid;
+  return saved;
+}
+
+static inline void shim_guard_leave(struct shim_guard *g, struct shim_guard saved) { *g = saved; }
 
 #endif

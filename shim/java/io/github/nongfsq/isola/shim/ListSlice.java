@@ -51,14 +51,37 @@ final class ListSlice {
     static void writeReply(Sink reply, List<?> list) {
         reply.writeNoException();
         reply.writeInt(list.size());
-        final Iterator<?> it = list.iterator();
+        Iterator<?> it = list.iterator();
         writeSlice(reply, it);
         if (!it.hasNext()) return;
-        reply.writeCallback(r -> {
-            synchronized (it) {
-                writeSlice(r, it);
+        reply.writeCallback(new Pager(it));
+    }
+
+    /**
+     * The callback's state. It lets go of the list after the last slice, so a client that
+     * holds the binder doesn't keep the list in system_server (security review S5); a later
+     * call gets an empty slice.
+     */
+    static final class Pager implements Callback {
+        private Iterator<?> it;
+
+        Pager(Iterator<?> it) {
+            this.it = it;
+        }
+
+        @Override
+        public synchronized void next(Sink reply) {
+            if (it == null) {
+                reply.writeInt(0);
+                return;
             }
-        });
+            writeSlice(reply, it);
+            if (!it.hasNext()) it = null;
+        }
+
+        synchronized boolean done() {
+            return it == null;
+        }
     }
 
     static void writeSlice(Sink dest, Iterator<?> it) {

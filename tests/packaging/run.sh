@@ -602,6 +602,14 @@ t_service() {
   check "no SI" desc_is "Shim idle: Storage Isolation's app isn't installed."
   service_run "boot-2 idle disabled" boot-2
   check "disabled" desc_is "Shim idle: the module is off."
+  service_run "boot-2 idle no-state" boot-2
+  check "no state" desc_is "Shim idle: its crash-breaker state can't be saved in $SH_STATE."
+  check "rewrite leaves no temp file" test ! -e "$M/.module.prop.tmp"
+  ino=$(ls -i "$M/module.prop" | awk '{print $1}')
+  service_run "boot-2 idle no-state" boot-2
+  check "same text: module.prop not rewritten" test "$(ls -i "$M/module.prop" | awk '{print $1}')" = "$ino"
+  service_run "boot-2 idle no-si" boot-2
+  check "new text: module.prop replaced by rename" test "$(ls -i "$M/module.prop" | awk '{print $1}')" != "$ino"
   service_run "boot-1 active" boot-2
   check "stale status: not loaded" desc_is "Shim not loaded: needs Zygisk (Magisk's, NeoZygisk or Zygisk Next)."
   service_run "" boot-2

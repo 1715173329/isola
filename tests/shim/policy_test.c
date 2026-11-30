@@ -124,7 +124,7 @@ static void test_status_lines(void) {
       {SHIM_ARM, "active"},           {SHIM_IDLE_DISABLED, "idle disabled"},
       {SHIM_IDLE_OFF, "off breaker"}, {SHIM_IDLE_SDK, "idle sdk 36"},
       {SHIM_IDLE_NO_SI, "idle no-si"}, {SHIM_TRIP_RESTART, "off restart"},
-      {SHIM_TRIP_UNSETTLED, "off unsettled"},
+      {SHIM_TRIP_UNSETTLED, "off unsettled"}, {SHIM_IDLE_NO_STATE, "idle no-state"},
   };
   for (size_t i = 0; i < sizeof rows / sizeof *rows; i++) {
     shim_status_line(rows[i].v, 36, b, sizeof b);
@@ -271,10 +271,140 @@ static void test_companion(void) {
 
   // One breaker.log line per system_server start: ten starts above.
   CHECK(log_lines() == 10, "breaker.log lines: %d", log_lines());
+  // Every state file is root's alone (it was 0666 under zygiskd's umask).
+  const char *files[] = {S "/breaker.log", S "/status", S "/last_boot"};
+  for (size_t i = 0; i < sizeof files / sizeof *files; i++) {
+    p(sp, files[i]);
+    CHECK(stat(sp, &st) == 0 && (st.st_mode & 0777) == 0600, "%s mode %o, want 600", files[i], st.st_mode & 0777);
+  }
 
   char cmd[300];
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_root);
   if (system(cmd) != 0) printf("warning: could not remove %s\n", g_root);
+}
+
+// ---- security review S2: never arm when the breaker's state can't be saved ----
+static void test_companion_no_state(void) {
+  const char *tmp = getenv("TMPDIR");
+  snprintf(g_root, sizeof g_root, "%s/shim-nostate.XXXXXX", tmp && *tmp ? tmp : "/tmp");
+  if (mkdtemp(g_root) == NULL) { perror("mkdtemp"); exit(2); }
+  mkdirs("/proc/sys/kernel/random");
+  mkdirs(MOD);
+  mkdirs("/data/data/moe.shizuku.redirectstorage");
+  mkdirs("/data/adb/storage_isolation_rule_manager");
+
+  // shim/ is a file, not a folder: nothing can be saved, so no arming, start after start.
+  put(S, "not a folder");
+  boot("boot-a\n");
+  CHECK(shim_companion_run(g_root, 37) == SHIM_IDLE_NO_STATE, "shim/ is a file: no arming");
+  CHECK(shim_companion_run(g_root, 37) == SHIM_IDLE_NO_STATE, "and again on the next start");
+  rm(S);
+
+  // No boot id: the same-boot check can't work, so no arming.
+  boot("");
+  CHECK(shim_companion_run(g_root, 37) == SHIM_IDLE_NO_STATE, "unreadable boot id: no arming");
+  CHECK(!has(S "/armed"), "nothing armed without a boot id");
+
+  // A state folder that can't be written (skipped as root, which ignores the mode).
+  if (geteuid() != 0) {
+    char sp[512];
+    p(sp, S);
+    boot("boot-b\n");
+    CHECK(chmod(sp, 0500) == 0, "chmod 500");
+    CHECK(shim_companion_run(g_root, 37) == SHIM_IDLE_NO_STATE, "read-only shim/: no arming");
+    CHECK(chmod(sp, 0700) == 0, "chmod 700");
+    CHECK(shim_companion_run(g_root, 37) == SHIM_ARM, "writable again: arm");
+  }
+
+  char cmd[300];
+  snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_root);
+  if (system(cmd) != 0) printf("warning: could not remove %s\n", g_root);
+}
+
+// ---- security review S1: hook chains through the re-entry guard ----
+// A model of CallBooleanMethodV's slot: ART at the bottom, SI's hook, and the shim's hook,
+// which uses the same guard as shim.c. A call that recurses past MAX_DEPTH is a loop.
+enum { MAX_DEPTH = 64 };
+typedef void (*hook_fn)(const void *obj, const void *mid, int depth);
+static hook_fn g_slot, g_si_next, g_shim_next;
+static int g_art, g_si, g_shim_filtered, g_shim_bottom, g_too_deep;
+static struct shim_guard g_guard;
+static const void *g_nested_obj; // when set, SI makes one nested call for this receiver
+
+static void art(const void *obj, const void *mid, int depth) {
+  (void)obj; (void)mid; (void)depth;
+  g_art++;
+}
+
+static void si_hook(const void *obj, const void *mid, int depth) {
+  if (depth > MAX_DEPTH) { g_too_deep++; return; }
+  g_si++;
+  if (g_nested_obj != NULL && obj != g_nested_obj) {
+    const void *nested = g_nested_obj;
+    g_nested_obj = NULL;
+    g_slot(nested, mid, depth + 1); // a nested call on another receiver, through the slot
+  }
+  g_si_next(obj, mid, depth + 1);
+}
+
+static void shim_hook(const void *obj, const void *mid, int depth) {
+  if (depth > MAX_DEPTH) { g_too_deep++; return; }
+  if (shim_guard_reentered(&g_guard, obj, mid)) {
+    g_shim_bottom++;
+    art(obj, mid, depth + 1); // bottom(): the call without any hook
+    return;
+  }
+  g_shim_filtered++;
+  struct shim_guard saved = shim_guard_enter(&g_guard, obj, mid);
+  g_shim_next(obj, mid, depth + 1);
+  shim_guard_leave(&g_guard, saved);
+}
+
+static void call(const void *obj, const void *mid) {
+  g_art = g_si = g_shim_filtered = g_shim_bottom = g_too_deep = 0;
+  g_slot(obj, mid, 0);
+  CHECK(g_guard.obj == NULL, "the guard is clear after the call");
+}
+
+static void test_guard_chains(void) {
+  static const int a = 1, b = 2, m = 3, n = 4;
+  // A: only ART below the shim.
+  g_slot = art;
+  g_shim_next = g_slot; g_slot = shim_hook;
+  call(&a, &m);
+  CHECK(g_art == 1 && g_shim_filtered == 1 && g_shim_bottom == 0 && !g_too_deep, "A: shim then ART");
+
+  // B: SI hooked first, then the shim wrapped it (the proven order).
+  g_slot = art;
+  g_si_next = g_slot; g_slot = si_hook;
+  g_shim_next = g_slot; g_slot = shim_hook;
+  call(&a, &m);
+  CHECK(g_art == 1 && g_si == 1 && g_shim_filtered == 1 && g_shim_bottom == 0 && !g_too_deep, "B: shim, SI, ART");
+
+  // C: SI re-hooks after the shim and saves the shim as its next: SI→shim→SI→shim loops.
+  g_si_next = g_slot; g_slot = si_hook;
+  call(&a, &m);
+  CHECK(!g_too_deep, "C: no endless recursion");
+  CHECK(g_art == 1 && g_shim_bottom == 1 && g_shim_filtered == 1, "C: one filtered pass, then ART once (art=%d bottom=%d)",
+        g_art, g_shim_bottom);
+
+  // C2: in that loop, a nested call on another receiver (a nested binder call) is still
+  // filtered normally, and ends at ART too.
+  g_nested_obj = &b;
+  call(&a, &m);
+  CHECK(!g_too_deep && g_art == 2 && g_shim_filtered == 2 && g_shim_bottom == 2,
+        "C2: nested receiver filtered and ended (art=%d filtered=%d bottom=%d)", g_art, g_shim_filtered, g_shim_bottom);
+
+  // D: the same receiver with another method is not a re-entry.
+  g_slot = art;
+  g_shim_next = g_slot; g_slot = shim_hook;
+  struct shim_guard saved = shim_guard_enter(&g_guard, &a, &m);
+  CHECK(!shim_guard_reentered(&g_guard, &a, &n), "D: another method is not a re-entry");
+  CHECK(!shim_guard_reentered(&g_guard, &b, &m), "D: another receiver is not a re-entry");
+  CHECK(shim_guard_reentered(&g_guard, &a, &m), "D: the same pair is");
+  CHECK(!shim_guard_reentered(&g_guard, NULL, NULL) || g_guard.obj != NULL, "D: a null receiver never is");
+  shim_guard_leave(&g_guard, saved);
+  CHECK(!shim_guard_reentered(&g_guard, &a, &m), "D: cleared after leaving");
 }
 
 int main(void) {
@@ -283,6 +413,8 @@ int main(void) {
   test_decide_properties();
   test_status_lines();
   test_companion();
+  test_companion_no_state();
+  test_guard_chains();
   printf("shim policy host test: %d passed, %d failed\n", g_pass, g_fail);
   return g_fail == 0 ? 0 : 1;
 }

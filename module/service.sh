@@ -5,6 +5,8 @@
 # ISOLA_TEST_ROOT prefixes the absolute paths in the host tests; on a phone it is empty.
 MODDIR=${0%/*}
 R=${ISOLA_TEST_ROOT:-}
+# The shim's files are root's alone (security review S14).
+umask 077
 SHIM=$R/data/adb/storage_isolation_rule_manager/shim
 
 sh "$MODDIR/bin/sirm.sh" watch-start >/dev/null 2>&1
@@ -32,6 +34,7 @@ shim_status() {
     "active "*) echo "Shim active: Storage Isolation's app lists apps on Android 17." ;;
     "idle sdk") echo "Shim idle: Android SDK ${3:-?}, needs 37 (Android 17)." ;;
     "idle no-si") echo "Shim idle: Storage Isolation's app isn't installed." ;;
+    "idle no-state") echo "Shim idle: its crash-breaker state can't be saved in $SHIM." ;;
     "idle disabled") echo "Shim idle: the module is off." ;;
     "off "*)
       case "$(cat "$SHIM/off" 2>/dev/null)" in
@@ -51,8 +54,12 @@ describe() {
   base=$(sed -n 's/^description=//p' "$prop" | head -n 1)
   case "$base" in "Shim "*"| "*) base=${base#*| } ;; esac
   tmp=$MODDIR/.module.prop.tmp
-  awk -v d="$1 | $base" '/^description=/ { print "description=" d; next } { print }' "$prop" > "$tmp" &&
-    cat "$tmp" > "$prop"
+  # A whole new file renamed over the old one, so a cut-off write never leaves a truncated
+  # module.prop (security review S7); nothing is written when the text is the same.
+  if awk -v d="$1 | $base" '/^description=/ { print "description=" d; next } { print }' "$prop" > "$tmp" &&
+    ! cmp -s "$tmp" "$prop"; then
+    chmod 644 "$tmp" && mv -f "$tmp" "$prop"
+  fi
   rm -f "$tmp"
 }
 

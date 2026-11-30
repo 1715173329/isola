@@ -23,6 +23,7 @@ enum shim_verdict shim_decide(const struct shim_boot_facts *f) {
 int shim_status_line(enum shim_verdict v, int sdk, char *out, size_t n) {
   switch (v) {
     case SHIM_ARM: return snprintf(out, n, "active");
+    case SHIM_IDLE_NO_STATE: return snprintf(out, n, "idle no-state");
     case SHIM_IDLE_DISABLED: return snprintf(out, n, "idle disabled");
     case SHIM_IDLE_OFF: return snprintf(out, n, "off breaker");
     case SHIM_IDLE_SDK: return snprintf(out, n, "idle sdk %d", sdk);

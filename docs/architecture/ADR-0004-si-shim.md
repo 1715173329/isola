@@ -74,7 +74,18 @@ AGENTS.md "Product invariants" was reworded on acceptance (owner, Q3).
 
 ## Consequences
 - SI's app is the main UI again. Enhanced mode stays, since SI's module stays on.
-- Isola now carries native code in system_server, the riskiest place on the phone. The breaker, the narrow filter and the device proof are the guards.
+- Isola now carries native code in system_server, the riskiest place on the phone. The guards:
+  - the breaker;
+  - the narrow filter;
+  - the re-entry guard that ends a hook chain looping back to the shim;
+  - the device proof;
+  - the security review (`docs/evidence/shim-security-review-2026-11-30.md`).
+- **The breaker trips on purpose, broadly** (security review S4, accepted). These all turn the shim off, while the module stays on:
+  - any system_server restart in the same boot (a soft reboot, an unrelated framework crash);
+  - a reboot within 60 s of `boot_completed`;
+  - state that can't be saved, which also never arms it.
+
+  The fix is to delete `/data/adb/storage_isolation_rule_manager/shim/off` and reboot. The module description says so.
 - **Testing changes:**
   - Host tests cover the wire format and the filter logic.
   - The AVD (SDK 36) can check only install, idle and pass-through, because it has no Android 17 and no SI.

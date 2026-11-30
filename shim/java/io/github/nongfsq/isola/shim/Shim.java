@@ -61,7 +61,8 @@ public final class Shim {
     }
 
     public static boolean handle(long dataPtr, long replyPtr, int txFlags) {
-        if (replyPtr == 0 || dataPtr == 0) return false;
+        // A oneway call's reply is thrown away: don't build one (security review S6).
+        if (replyPtr == 0 || dataPtr == 0 || (txFlags & IBinder.FLAG_ONEWAY) != 0) return false;
         final int uid = Binder.getCallingUid();
         if (!accept(ANY, uid)) return false;
         Parcel data;
@@ -92,6 +93,11 @@ public final class Shim {
             }
             long flags = data.readLong();
             int userId = data.readInt();
+            if (userId < 0) {
+                // USER_ALL and the like: not a request SI sends (security review S10).
+                data.setDataPosition(dataStart);
+                return false;
+            }
             long t0 = SystemClock.elapsedRealtimeNanos();
             List<?> list = fetch(flags, userId);
             if (list == null) {
@@ -149,9 +155,24 @@ public final class Shim {
             p.writeStrongBinder(new Binder() {
                 @Override
                 protected boolean onTransact(int code, Parcel data, Parcel r, int flags) {
+                    // Only root pages the list, and nothing thrown here may reach JavaBBinder,
+                    // which aborts system_server on an uncaught Error (security review S5).
                     if (code != IBinder.FIRST_CALL_TRANSACTION || r == null) return false;
-                    next.next(new ParcelSink(r));
-                    return true;
+                    if (Binder.getCallingUid() != 0) return false;
+                    int start = r.dataPosition();
+                    try {
+                        next.next(new ParcelSink(r));
+                        return true;
+                    } catch (Throwable t) {
+                        Log.w(TAG, "next slice failed", t);
+                        try {
+                            r.setDataSize(start);
+                            r.setDataPosition(start);
+                        } catch (Throwable ignored) {
+                            // nothing else to undo
+                        }
+                        return false;
+                    }
                 }
             });
         }

@@ -2,6 +2,7 @@
 // host test runs it against a temporary root.
 #include "companion.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,23 +29,43 @@ static bool exists(const char *root, const char *p) {
   return access(path(root, p, b, sizeof b), F_OK) == 0;
 }
 
-static void write_file(const char *root, const char *p, const char *text) {
+// Writes a state file, 0600, never through a symlink, and syncs it (security review S2, S8).
+// False when any step fails.
+static bool write_file(const char *root, const char *p, const char *text) {
   char b[512];
-  int fd = open(path(root, p, b, sizeof b), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-  if (fd < 0) return;
+  int fd = open(path(root, p, b, sizeof b), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+  if (fd < 0) return false;
   size_t n = strlen(text);
-  if (n > 0 && write(fd, text, n) != (ssize_t)n) {
-    // A short write leaves a partial state file; the next start reads it the same way.
-  }
-  close(fd);
+  bool ok = (n == 0 || write(fd, text, n) == (ssize_t)n) && fsync(fd) == 0;
+  return close(fd) == 0 && ok;
 }
 
+// The state folder: a real directory owned by us, 0700, created if missing.
+static bool state_dir_ok(const char *root) {
+  char b[512];
+  mkdir(path(root, DATADIR, b, sizeof b), 0700);
+  if (mkdir(path(root, STATEDIR, b, sizeof b), 0700) != 0 && errno != EEXIST) return false;
+  struct stat st;
+  return lstat(b, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == geteuid();
+}
+
+static bool sync_dir(const char *root) {
+  char b[512];
+  int fd = open(path(root, STATEDIR, b, sizeof b), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  if (fd < 0) return false;
+  bool ok = fsync(fd) == 0;
+  close(fd);
+  return ok;
+}
+
+// One line in breaker.log, created 0600 (it was 0666 under zygiskd's umask).
 static void note(const char *root, const char *msg) {
   char b[512];
-  FILE *f = fopen(path(root, STATEDIR "/breaker.log", b, sizeof b), "ae");
-  if (f == NULL) return;
-  fprintf(f, "%ld %s\n", (long)time(NULL), msg);
-  fclose(f);
+  int fd = open(path(root, STATEDIR "/breaker.log", b, sizeof b),
+                O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0600);
+  if (fd < 0) return;
+  dprintf(fd, "%ld %s\n", (long)time(NULL), msg);
+  close(fd);
 }
 
 static void read_line(const char *root, const char *p, char *out, size_t n) {
@@ -58,9 +79,7 @@ static void read_line(const char *root, const char *p, char *out, size_t n) {
 }
 
 enum shim_verdict shim_companion_run(const char *root, int sdk) {
-  char b[512];
-  mkdir(path(root, DATADIR, b, sizeof b), 0700);
-  mkdir(path(root, STATEDIR, b, sizeof b), 0700);
+  bool dir_ok = state_dir_ok(root);
 
   char boot[64], last[80];
   read_line(root, BOOT_ID, boot, sizeof boot);
@@ -77,14 +96,22 @@ enum shim_verdict shim_companion_run(const char *root, int sdk) {
   enum shim_verdict v = shim_decide(&f);
 
   char line[64], status[160];
+  if (v == SHIM_ARM) {
+    // Arm only when the breaker's state is on disk: without it, a crashing shim would
+    // re-arm on every start and the breaker could never trip (security review S2).
+    snprintf(last, sizeof last, "%s\n", boot);
+    bool saved = dir_ok && boot[0] != 0 && write_file(root, STATEDIR "/armed", "") &&
+                 write_file(root, STATEDIR "/last_boot", last) && sync_dir(root);
+    if (!saved) v = SHIM_IDLE_NO_STATE;
+  }
   shim_status_line(v, sdk, line, sizeof line);
   snprintf(status, sizeof status, "%s %s\n", boot[0] != 0 ? boot : "-", line);
   switch (v) {
     case SHIM_ARM:
-      write_file(root, STATEDIR "/armed", "");
-      snprintf(last, sizeof last, "%s\n", boot);
-      write_file(root, STATEDIR "/last_boot", last);
       note(root, "armed");
+      break;
+    case SHIM_IDLE_NO_STATE:
+      note(root, "the breaker's state could not be saved; not arming");
       break;
     case SHIM_TRIP_RESTART:
       write_file(root, STATEDIR "/off", "restart\n");

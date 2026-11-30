@@ -252,8 +252,24 @@ public final class WireFormatTest {
         }
     }
 
+    static void testPagerLetsGo() {
+        // Security review S5: after the last slice the callback lets go of the list, and a
+        // later call gets an empty slice instead of more items.
+        List<Item> in = items(400, 600);
+        FakeParcel reply = new FakeParcel(new ArrayList<>());
+        ListSlice.writeReply(reply, in);
+        reply.setDataPosition(0);
+        read(reply);
+        ListSlice.Pager pager = (ListSlice.Pager) reply.binders.get(0);
+        check(pager.done(), "pager: done after the last slice");
+        FakeParcel again = reply.transact(pager);
+        check(again.readInt() == 0, "pager: a call after the end gets an empty slice");
+        check(again.dataPosition() == again.dataSize(), "pager: and nothing else");
+    }
+
     public static void main(String[] args) {
         testEmpty();
+        testPagerLetsGo();
         testOneSlice();
         testOverSixtyFourKiB();
         testBoundary();
