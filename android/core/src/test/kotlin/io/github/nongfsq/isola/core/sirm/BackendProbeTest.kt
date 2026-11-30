@@ -143,13 +143,14 @@ class BackendProbeTest {
         assertFalse(status(BackendProbe(true, engineStatus = running)).bothRunning)
         val text =
             running.stdoutText.replace(
-                "engine state=running reason=-",
-                "engine state=standby reason=storage-isolation-running",
+                "engine state=running reason=- detail=-",
+                "engine state=standby reason=storage-isolation-running detail=server%20pid%20900",
             )
         val standby =
             status(BackendProbe(true, engineStatus = ExecOutput(0, text.toByteArray(), ByteArray(0)), serverPid = 900))
         assertEquals(BackendCondition.STANDBY, standby.condition)
         assertEquals(4242, standby.pid)
+        assertEquals("server pid 900", standby.detail)
         assertFalse(standby.bothRunning)
     }
 }

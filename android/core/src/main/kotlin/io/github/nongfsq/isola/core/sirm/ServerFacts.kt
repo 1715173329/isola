@@ -61,8 +61,13 @@ public object ServerFactsBuilder {
     public const val BOTH_RUNNING_HINT: String =
         "Storage Isolation is also running. Both apply rules when an app starts; use one."
 
-    /** Engine P8 standby. Provisional until the engine centre gives its exact text. */
-    public const val STANDBY_HINT: String = "Isola Engine has stepped aside: Storage Isolation is running."
+    /**
+     * Engine P8 standby, in S7 (the details view, so it says how to get the engine back). Standby
+     * lasts until the next reboot, even if Storage Isolation's server stops.
+     */
+    public const val STANDBY_HINT: String =
+        "Isola Engine has stepped aside until the next reboot. To use it, turn off Storage " +
+            "Isolation's root in your root manager or uninstall it, then reboot."
 
     private val ROOTS = mapOf("magisk" to "Magisk", "kernelsu" to "KernelSU", "apatch" to "APatch")
     private val ZYGISKS =
@@ -137,8 +142,8 @@ public object ServerFactsBuilder {
             rows = rows,
             hint = failure ?: engineHint(backend, host?.zygisk, host?.denylist),
             action = if (backend.pid != null) ServerAction.RELOAD_RULES else ServerAction.START_ENGINE,
-            actionBlocked =
-                backend.condition == BackendCondition.UNSUPPORTED || backend.condition == BackendCondition.STANDBY,
+            // Reload works in standby too (it re-reads rules and packages; standby stays).
+            actionBlocked = backend.condition == BackendCondition.UNSUPPORTED,
             protections = ENGINE_PROTECTIONS,
         )
     }

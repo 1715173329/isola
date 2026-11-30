@@ -81,7 +81,7 @@
     const ver = 'ENGINE_API=1\nENGINE_VERSION=0.1.0\n';
     if (fs.engine === 'stopped') return `${head}${ver}ENGINE_STATE=stopped\nSERVER_PID=\n${tail}`;
     if (fs.engine === 'refused') return `${head}${ver}ENGINE_STATE=refused\nENGINE_DETAIL=module zygisk-storage-isolation\nSERVER_PID=\n${tail}`;
-    const state = fs.standby ? 'ENGINE_STATE=standby\nENGINE_DETAIL=storage-isolation-running' : 'ENGINE_STATE=running';
+    const state = fs.standby ? 'ENGINE_STATE=standby\nENGINE_REASON=storage-isolation-running\nENGINE_DETAIL=server pid 2345' : 'ENGINE_STATE=running';
     return `${head}${ver}${state}\n${engineSummary().join('\n')}\n${fs.pending ? `ENGINE_PENDING=${fs.pending}\n` : ''}SI_SERVER_PID=${fs.siPid || ''}\n${tail}`;
   }
   function engineRun(c, args) {

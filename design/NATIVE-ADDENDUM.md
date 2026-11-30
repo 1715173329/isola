@@ -407,7 +407,7 @@ Banner copy is the 2.1 copy, unchanged:
 | Engine unsupported | Engine version not supported | Update Isola. | **Details** |
 | Engine not responding | Engine not responding | Rules may not apply. | **Details** |
 | Both running (S1, 2026-11-30) | Storage Isolation is also running | Both apply rules when an app starts. Use one. | **Details** |
-| Engine standby (engine P8, info) | Isola Engine has stepped aside | Storage Isolation is running and applies the rules. | **Details** |
+| Engine standby (engine P8, info) | Storage Isolation is running | Isola Engine has stepped aside until the next reboot. New apps start with normal storage. | **Details** (S7 says how to get the engine back) |
 | No storage permission (S2) [A6] | Has no storage permission. | — | — |
 | Core system app (S2) [A6] | Core system app | — | — |
 

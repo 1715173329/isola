@@ -75,11 +75,12 @@ class BackendStatusTest {
         assertFalse(alone.bothRunning)
         val standby =
             status(
-                "BACKEND=engine\nENGINE_STATE=standby\nENGINE_DETAIL=storage-isolation-running\n" +
+                "BACKEND=engine\nENGINE_STATE=standby\nENGINE_REASON=storage-isolation-running\n" +
+                    "ENGINE_DETAIL=server pid 900\n" +
                     "SERVER_PID=658\nSI_SERVER_PID=900",
             )
         assertEquals(BackendCondition.STANDBY, standby.condition)
-        assertEquals("storage-isolation-running", standby.detail)
+        assertEquals("server pid 900", standby.detail)
         assertFalse(standby.bothRunning, "standby already stepped aside: no second warning")
         // The Storage Isolation path ignores the key: there the server is the backend.
         assertNull(status("SERVER_PID=1234\nSI_SERVER_PID=1234").siServerPid)

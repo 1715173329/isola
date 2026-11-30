@@ -32,7 +32,7 @@ ver=$(cat "$STUB/isolad.version")
 state=$(cat "$STUB/isolad.state")
 running() {
   if [ "$state" = standby ]; then
-    echo "engine state=standby reason=storage-isolation-running detail=- pid=4321 started=1 reloaded=1 generation=1 exported=0 pending=-"
+    echo "engine state=standby reason=storage-isolation-running detail=server%20pid%20777 pid=4321 started=1 reloaded=1 generation=1 exported=0 pending=- since=2"
   elif [ "$ver" = 0.1.0 ]; then
     echo "engine state=running reason=- detail=- pid=4321 started=1 reloaded=1 generation=1 exported=0"
   else
@@ -182,7 +182,9 @@ t_engine_standby() {
   OUT=$(sirm status)
   check "standby: engine path" has "BACKEND=engine"
   check "standby: state" has "ENGINE_STATE=standby"
-  check "standby: reason" has "ENGINE_DETAIL=storage-isolation-running"
+  check "standby: reason" has "ENGINE_REASON=storage-isolation-running"
+  check "standby: detail decoded" has "ENGINE_DETAIL=server pid 777"
+  check "standby: engine pid kept" has "SERVER_PID=4321"
   check "standby: not running" lacks "^ENGINE_STATE=running"
   ok "engine standby (P8): ENGINE_STATE=standby with the reason"
 }

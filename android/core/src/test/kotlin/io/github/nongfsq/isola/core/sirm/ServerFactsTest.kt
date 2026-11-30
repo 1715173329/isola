@@ -193,6 +193,7 @@ class ServerFactsTest {
             )
         assertEquals(ServerFactsBuilder.STANDBY_HINT, standby.hint)
         assertEquals("v0.2.0 · standing by", standby.rows[0].second)
-        assertTrue(standby.actionBlocked)
+        assertEquals(ServerAction.RELOAD_RULES, standby.action)
+        assertFalse(standby.actionBlocked, "reload works in standby")
     }
 }

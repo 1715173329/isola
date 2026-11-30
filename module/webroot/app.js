@@ -1279,7 +1279,7 @@ function stoppedBanner() {
 function sideBanner() {
   if (!engine()) return '';
   const details = btn('server', '', 'tbtn', 'Details');
-  if (engineState() === 'standby') return `<section class="banner acc">${svg('shield')}<div class="rt"><span class="rn">Isola Engine has stepped aside</span><span class="rs">Storage Isolation is running and applies the rules.</span></div>${details}</section>`;
+  if (engineState() === 'standby') return `<section class="banner acc">${svg('shield')}<div class="rt"><span class="rn">Storage Isolation is running</span><span class="rs">Isola Engine has stepped aside until the next reboot. New apps start with normal storage.</span></div>${details}</section>`;
   if (kv1(S.status, 'SI_SERVER_PID')) return `<section class="banner warn">${svg('warn')}<div class="rt"><span class="rn">Storage Isolation is also running</span><span class="rs">Both apply rules when an app starts. Use one.</span></div>${details}</section>`;
   return '';
 }
@@ -1308,7 +1308,7 @@ function viewEngine() {
   const pending = kv1(S.status, 'ENGINE_PENDING');
   if (!hint && (pending === 'disable' || pending === 'remove')) hint = 'Engine turns off at reboot.';
   else if (!hint && st === 'running' && kv1(S.status, 'SI_SERVER_PID')) hint = 'Storage Isolation is also running. Both apply rules when an app starts; use one.';
-  else if (!hint && st === 'standby') hint = 'Isola Engine has stepped aside: Storage Isolation is running.';
+  else if (!hint && st === 'standby') hint = "Isola Engine has stepped aside until the next reboot. To use it, turn off Storage Isolation's root in your root manager or uninstall it, then reboot.";
   else if (!hint && st === 'refused') hint = `Storage Isolation is active${detail ? `: ${detail}` : ''}`;
   else if (!hint && st === 'error' && detail) hint = detail;
   else if (!hint && zy === 'none') hint = 'No Zygisk: nothing is isolated.';
@@ -1319,7 +1319,7 @@ function viewEngine() {
 ${host ? `<div class="kv"><span class="kv-k">Host</span><span class="kv-v">${esc(host)}</span></div>` : ''}
 <div class="kv"><span class="kv-k">Rules</span><span class="kv-v">${esc(rulesText(pid))}</span></div>
 ${hint ? `<p class="hint amber" style="margin:0">${esc(hint)}</p>` : ''}
-${btn('start', '', 'tonal wide', `${svg('restart', 's')}${action}`, `style="margin-top:4px" ${S.applying || st === 'unsupported' || st === 'standby' ? 'disabled' : ''}`)}
+${btn('start', '', 'tonal wide', `${svg('restart', 's')}${action}`, `style="margin-top:4px" ${S.applying || st === 'unsupported' ? 'disabled' : ''}`)}
 </div>
 <span class="glabel">Protections</span>
 <div class="group"><div class="row static"><span class="ficon acc">${svg('check', 's')}</span><span class="rt"><span class="rn">Always on</span><span class="rs wrap">Isolated at launch · Remount repair · Locked until unlock</span></span></div></div>`;

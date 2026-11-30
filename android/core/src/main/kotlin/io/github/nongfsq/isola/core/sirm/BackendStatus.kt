@@ -160,6 +160,7 @@ public data class BackendStatus(
                         pid = pid,
                         version = snapshot.version,
                         pending = snapshot.pending,
+                        detail = snapshot.engine?.detail?.takeIf { snapshot.engine.state == EngineState.STANDBY },
                     )
                 }
 

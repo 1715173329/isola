@@ -154,7 +154,7 @@ When Isola Engine is installed, the backend is the engine's daemon `isolad`, not
 - **Stopped:** "Engine stopped · Isolation applies. Exports are paused." with **Start**. The engine isolates at app start without isolad, so changes still restart the affected apps.
 - **Refused / unsupported:** "Engine refused to start · Storage Isolation is still active." or "Engine version not supported · Update Isola.", each with **Details**, which opens S7.
 - **Both running** (owner, 2026-11-30: "加警告"): the engine isolates and Storage Isolation's own server runs too. S1 shows "Storage Isolation is also running · Both apply rules when an app starts. Use one." with **Details**; S7's hint says the same. Isola stops neither.
-- **Standby** (engine P8): isolad stays up but steps aside while Storage Isolation's server runs. S1 shows an info banner, "Isola Engine has stepped aside · Storage Isolation is running and applies the rules.", with **Details**; S7 reads *standing by* and its button is disabled. The wording is provisional until the engine's own text is fixed.
+- **Standby** (engine P8): isolad stays up but steps aside while Storage Isolation's server runs, until the next reboot. S1 shows an info banner, "Storage Isolation is running · Isola Engine has stepped aside until the next reboot. New apps start with normal storage.", with **Details**. S7 reads *standing by*; its hint says how to get the engine back (turn off Storage Isolation's root in the root manager or uninstall it, then reboot). **Reload rules** still works.
 - **Applied** needs every enabled rule to be active. A rule for an app that isn't installed is fine. A rule the engine can't apply (another user, DenyList, shadowed, invalid) turns the pill red with the reason.
 
 ## Acceptance for the build

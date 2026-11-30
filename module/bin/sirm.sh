@@ -187,7 +187,11 @@ engine_status() {
       # the record's own state: running, or (engine P8) standby while Storage Isolation runs
       st=$(printf '%s\n' "$EOUT" | rec_val engine state)
       case "$st" in
-        standby) echo "ENGINE_STATE=standby"; echo "ENGINE_DETAIL=$(printf '%s\n' "$EOUT" | rec_val engine reason)" ;;
+        standby)
+          echo "ENGINE_STATE=standby"
+          echo "ENGINE_REASON=$(printf '%s\n' "$EOUT" | rec_val engine reason)"
+          echo "ENGINE_DETAIL=$(printf '%s\n' "$EOUT" | rec_val engine detail | pct_ascii)"
+          ;;
         *) echo "ENGINE_STATE=running" ;;
       esac
       printf '%s\n' "$EOUT" | engine_summary | pct_ascii

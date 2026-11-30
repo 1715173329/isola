@@ -22,7 +22,9 @@
   like the test emulators.
   - **Allowed without asking each step:**
     - installing and removing the module and the app;
-    - temporary root grants;
+    - temporary root grants, which the owner switches in APatch's Superuser list
+      personally ("我自己拨"): send the coordinator the exact switches, check the state
+      read-only, and never drive APatch's UI;
     - writes under `/data/adb`;
     - restarting the server or the phone;
     - switching Zygisk.

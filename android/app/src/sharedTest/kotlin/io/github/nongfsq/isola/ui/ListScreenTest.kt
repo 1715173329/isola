@@ -115,8 +115,10 @@ class ListScreenTest {
                 ListContentScreen(ui().copy(engine = true, backend = BackendCondition.STANDBY), ListActions())
             }
         }
-        compose.onNodeWithText("Isola Engine has stepped aside").assertExists()
-        compose.onNodeWithText("Storage Isolation is running and applies the rules.").assertExists()
+        compose.onNodeWithText("Storage Isolation is running").assertExists()
+        compose
+            .onNodeWithText("Isola Engine has stepped aside until the next reboot. New apps start with normal storage.")
+            .assertExists()
         compose.onNodeWithText("Storage Isolation is also running").assertDoesNotExist()
     }
 
