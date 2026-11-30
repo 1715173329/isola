@@ -127,6 +127,7 @@ class KotlinRuleWriterTest {
         val cfg = fs.nodes.getValue(paths.config)
         assertContentEquals(new.toByteArray(), cfg.bytes)
         assertEquals(KotlinRuleWriter.DEFAULT_LABEL, cfg.label)
+        assertEquals(0b110_000_000, cfg.mode, "a new file is 600")
         assertEquals(emptyList(), fs.backups())
     }
 
@@ -141,7 +142,7 @@ class KotlinRuleWriterTest {
     }
 
     @Test
-    fun `the backup keeps the old owner, the rule file becomes root`() {
+    fun `the backup keeps the old owner, the rule file becomes root and keeps its mode`() {
         val fs = tree()
         fs.nodes.getValue(paths.config).apply {
             uid = 1000
@@ -152,7 +153,29 @@ class KotlinRuleWriterTest {
         val b = fs.nodes.getValue(reply.backup!!)
         assertEquals(Triple(1000, 1000, 0b110_000_000), Triple(b.uid, b.gid, b.mode))
         val cfg = fs.nodes.getValue(paths.config)
-        assertEquals(Triple(0, 0, 0b110_000_000), Triple(cfg.uid, cfg.gid, cfg.mode))
+        assertEquals(Triple(0, 0, 0b110_100_100), Triple(cfg.uid, cfg.gid, cfg.mode))
+    }
+
+    @Test
+    fun `the rule file keeps its mode, as sirm_sh does with stat`() {
+        val cases =
+            mapOf(
+                0b110_110_110 to 0b110_110_110, // 666, as Storage Isolation creates it
+                0b110_100_100 to 0b110_100_100, // 644
+                0b110_000_000 to 0b110_000_000, // 600
+                0b111_111_111 to 0b111_111_111, // 777
+                0b100_110_110_110 to 0b110_000_000, // 4666: %a has four digits, so 600
+                0b000_100_100 to 0b110_000_000, // 044: %a has two digits, so 600
+                0 to 0b110_000_000, // 000: %a is "0", so 600
+            )
+        for ((before, after) in cases) {
+            val fs = tree()
+            fs.nodes.getValue(paths.config).mode = before
+            val reply = fs.writer().commit(sha(old), new.toByteArray())
+            assertEquals(0, reply.exit, "mode ${before.toString(8)}")
+            assertEquals(after, fs.nodes.getValue(paths.config).mode, "mode ${before.toString(8)}")
+            assertEquals(0b110_000_000, fs.nodes.getValue(reply.backup!!).mode, "backup of ${before.toString(8)}")
+        }
     }
 
     @Test

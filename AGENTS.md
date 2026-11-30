@@ -47,7 +47,8 @@
 - Keep the file compatible with the official app: write back every field you do
   not edit, unchanged and in the same order.
 - Every write does a SHA conflict check, takes a backup first, writes a temp file
-  and renames it, and keeps `root:root`, mode `600` and the original SELinux label.
+  and renames it. It keeps `root:root`, the file's own mode (`600` for a new file),
+  and the original SELinux label.
 - Never ship Rikka code, layouts, strings, or assets, decompiled or otherwise.
 - Never commit real device configs, backups, or personal app lists. `dev/` and
   the docs use fictional data. `backups/` is git-ignored.

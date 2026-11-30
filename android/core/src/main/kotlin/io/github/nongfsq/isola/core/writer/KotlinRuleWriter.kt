@@ -15,8 +15,9 @@ import java.time.Clock
  *    no file), or the reply is `CONFLICT=1` and nothing is backed up or written;
  * 4. the backup first ([BackupPolicy]): the current bytes, owner and times, mode 600,
  *    then retention, then `fsync` of the file and of `backups/`;
- * 5. a temp file in the rule file's own directory, `root:root`, mode 600, the current
- *    file's SELinux label (or `u:object_r:adb_data_file:s0`), `fsync`, then `rename`
+ * 5. a temp file in the rule file's own directory, `root:root`, the current file's
+ *    permission bits ([keptMode]; 600 for a new file), the current file's SELinux label
+ *    (or `u:object_r:adb_data_file:s0`), `fsync`, then `rename`
  *    over the rule file and `fsync` of the directory. No global `sync`.
  *
  * Where `sirm.sh` ignores a failure (`chown`, `chmod`, `chcon`, the final `sync`) this
@@ -85,7 +86,7 @@ public class KotlinRuleWriter(
         if (current.bytes != null && current.stat != null) {
             out += "BACKUP=${backup(current.bytes, current.stat)}"
         }
-        install(bytes)
+        install(bytes, keptMode(current.stat))
         out += "NEW_SHA=${sha256(bytes)}"
     }
 
@@ -163,15 +164,18 @@ public class KotlinRuleWriter(
         for (old in BackupPolicy.toPrune(entries)) ignore { fs.remove(paths.backup(old.name)) }
     }
 
-    // install_file: temp file, chown 0:0, chmod 600, chcon <label>, sync, mv -f, sync.
-    private fun install(bytes: ByteArray) {
+    // install_file: temp file, chown 0:0, chmod <kept mode>, chcon <label>, sync, mv -f, sync.
+    private fun install(
+        bytes: ByteArray,
+        mode: Int,
+    ) {
         val label = (ignoring { fs.label(paths.config) })?.takeUnless { it.isEmpty() || it == "?" } ?: DEFAULT_LABEL
         val tmp = paths.temp
         try {
             fs.create(tmp, FILE_MODE).use { f ->
                 f.write(bytes)
                 ignore { f.chown(ROOT, ROOT) }
-                ignore { f.chmod(FILE_MODE) }
+                ignore { f.chmod(mode) }
                 ignore { f.setLabel(label) }
                 f.sync()
             }
@@ -205,7 +209,18 @@ public class KotlinRuleWriter(
         private const val DIR_MODE = 0b111_000_000 // 0700
         private const val FILE_MODE = 0b110_000_000 // 0600
         private const val ROOT = 0
+        private const val SPECIAL_BITS = 0b111_000_000_000 // 07000
+        private const val OWNER_BITS = 0b111_000_000 // 0700
         private const val INITIAL_LINES = 4
+
+        /**
+         * `install_file`'s `stat -c %a`: the rule file keeps its permission bits (Storage
+         * Isolation creates it 666). 600 when there is no file, and wherever `sirm.sh` falls
+         * back to 600 because `%a` is not three digits: a setuid, setgid or sticky bit (four
+         * digits), or no owner bits (`%a` drops the leading zero).
+         */
+        public fun keptMode(stat: FileStat?): Int =
+            stat?.mode?.takeIf { it and SPECIAL_BITS == 0 && it and OWNER_BITS != 0 } ?: FILE_MODE
 
         /** Lowercase hex sha256, as `sha256sum` prints it. */
         public fun sha256(bytes: ByteArray): String {

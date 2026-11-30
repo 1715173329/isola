@@ -106,9 +106,10 @@ way. After a write, the caller asks the backend to load the file with `restart`.
    the reply gets `BACKUP=<path>`. With no current file there is no backup and no
    `BACKUP=` key. The backup is in place before step 5 starts.
 5. **Temp file, then rename.** The new bytes go to `.configuration.json.sirm-tmp`
-   in the same directory. It is set to `chown 0:0`, `chmod 600`, and the current
-   file's SELinux label (or `u:object_r:adb_data_file:s0` if the file has none), and
-   synced. Then it is renamed over `configuration.json`. If the copy or the rename
+   in the same directory. It is set to `chown 0:0`, the current file's permission
+   bits (`stat -c %a`; `600` for a new file, or when `%a` isn't three digits), and the
+   current file's SELinux label (or `u:object_r:adb_data_file:s0` if the file has
+   none), and synced. Then it is renamed over `configuration.json`. If the copy or the rename
    fails, the temp file is removed, the old file stays whole, and the reply is
    `ERROR=`.
 6. The reply ends with `NEW_SHA=<sha256 of the installed file>` and `OK=1`.
@@ -204,7 +205,8 @@ no device and no root are needed.
 
 - `commit`: the happy path. That checks the backup is taken before the rename; the
   write goes through the temp file and a rename (new inode); `chown 0:0`; the
-  original label; mode 600; and that no temp or stage file is left.
+  original label; the mode kept (600, 666 and 644 cases, and 600 for a new file); and
+  that no temp or stage file is left.
 - `commit` and `apply` with a stale SHA, and `commit` after another writer changed
   the file: `CONFLICT=1`, and nothing is written.
 - A trailing newline, through `commit` and through `apply`.

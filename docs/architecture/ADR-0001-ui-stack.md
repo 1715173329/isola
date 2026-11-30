@@ -49,7 +49,8 @@ Fixed inputs:
   that.
 - The Storage Isolation path (Rikka's server) stays supported as the fallback.
 - `AGENTS.md`'s rule-file invariants stay: SHA conflict check, backup first, temp file
-  plus rename, `root:root` `600`, the original SELinux label, and every unedited field
+  plus rename, `root:root` with the file's own mode (`600` for a new file; ADR-0002
+  Amendment 2), the original SELinux label, and every unedited field
   written back unchanged and in order.
 - No network, no telemetry, clean-room.
 

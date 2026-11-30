@@ -3,7 +3,8 @@
 Status: **accepted** 2026-11-29, **amended** the same day (Amendment 1, at the end):
 the owner moved the app's reads and writes into the root process. Decisions 1, 3 and 4
 stand. Decision 2 stands for 2.x and until the Kotlin writer passes its differential
-test; then Amendment 1 replaces it for the app.
+test; then Amendment 1 replaces it for the app. **Amendment 2** (2026-11-30): both
+writers keep the rule file's mode instead of forcing 600.
 Type: existing-system refactor (root boundary and rule-file write path).
 Contract: [`sirm-contract.md`](sirm-contract.md). Tests: [`tests/sirm/`](../../tests/sirm/).
 Evidence: [`docs/evidence/na1a-sirm-commit-2026-11-29.md`](../evidence/na1a-sirm-commit-2026-11-29.md).
@@ -17,7 +18,8 @@ The 3.0 app (ADR-0001) needs root for three things:
 - a few system queries: app-ops, `/proc/<pid>/mountinfo`, and `/data/media/0`.
 
 The invariants in `AGENTS.md` for the write are a SHA conflict check, backup first,
-a temp file and rename, `root:root` with mode 600, and the original SELinux label.
+a temp file and rename, `root:root` with mode 600, and the original SELinux label
+(Amendment 2: the file's own mode, 600 for a new file).
 2.x has them in one place, `sirm.sh`, which the WebUI drives in six shell calls per
 write (`stage-begin`, the `stage-append` chunks, `apply`). The 2.x WebUI keeps
 working through 2.1, and the module keeps shipping `sirm.sh` for it and for `adb`.
@@ -67,7 +69,8 @@ Each: selection · why · rejected · revisit when.
   apply do. The expected SHA and the exact byte count are arguments, and the file
   comes on stdin; the caller closes stdin after the last byte. It runs the same
   `install_checked` steps as `apply`: size, shape, SHA conflict check, backup, temp
-  file, `chown 0:0`, mode 600, the original label, then rename. So the output keys
+  file, `chown 0:0`, mode 600 (the file's own mode since Amendment 2), the original
+  label, then rename. So the output keys
   are the same, and the result is byte-identical (tested). It stages into its own
   per-process file, which it removes on exit, so a WebUI stage in progress is not
   touched. `stage-begin`, `stage-append` and `apply` are unchanged for the WebUI.
@@ -164,8 +167,8 @@ sirm.sh 留给 2.1 和模块脚本，作为对照标准".
   3. a temp file in the rule file's own directory;
   4. `fsync` of the temp file and of the directory, not a global `sync`;
   5. rename over the rule file;
-  6. `root:root`, mode 600, and the original SELinux label copied over
-     (`security.selinux` xattr).
+  6. `root:root`, mode 600 (the file's own mode since Amendment 2), and the original
+     SELinux label copied over (`security.selinux` xattr).
 
   Target: 5–15 ms per commit on the AVD.
 - **Switch-over gate.** The app keeps calling `sirm.sh commit` until a differential
@@ -183,3 +186,23 @@ sirm.sh 留给 2.1 和模块脚本，作为对照标准".
 - **Revisit when.** The differential test can't be kept green on a backend change, or
   the engine gains a supported write command in its control API.
 
+## Amendment 2 (2026-11-30): the rule file keeps its mode
+
+- **Context.** Storage Isolation creates `configuration.json` as `root:root` mode 666.
+  The Pixel 7 survey showed it (`stat` only, the content never read), and so does the
+  engine's fictional fixture. Both writers forced mode 600 on every write. No evidence
+  shows that 600 breaks the official app: a non-root app can't reach `/data/adb` at all,
+  and Storage Isolation's server, which is root, read Isola's 600 files on the Pixel 11
+  Pro. But "keep the file compatible with the official app" is better served by not
+  changing what we don't need to.
+- **Decision** (owner: "A：改成保留原权限"). Both writers keep the file's permission bits.
+  `sirm.sh` takes them from `stat -c %a`, and the Kotlin writer from the `stat` it
+  already makes, through `KotlinRuleWriter.keptMode`. A new file gets 600, and so does
+  any mode `%a` doesn't print as three digits: a setuid, setgid or sticky bit, or no
+  owner bits. The owner stays `root:root`, the label stays the original, and backups
+  stay 600 in Isola's 700 data dir.
+- **Gate.** The differential test gains `ok_mode_666`, `ok_mode_4666` and `ok_mode_044`,
+  and it already compares the mode. It reruns on the AVD before this ships.
+  `tests/sirm/write.sh` gains a 666 case and a 644 case, and a new file is checked
+  for 600.
+- **Ships with** 3.0. The 2.1.0 release zip is unchanged and still writes 600.

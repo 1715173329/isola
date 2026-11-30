@@ -34,7 +34,7 @@ us() { sed 's/\(\.[0-9]\{6\}\)[0-9]\{3\}/\1/'; }
 len() { wc -c < "$1" | tr -d ' '; }
 
 # ---- starting trees -----------------------------------------------------------
-# base: the rule file as the official app leaves it: root:root 600, adb_data_file, a
+# base: the rule file as an Isola write leaves it: root:root 600, adb_data_file, a
 # fixed time. No data dir yet, so every case is also a first run unless it adds one.
 base() {
   mkdir -p "$1/$SI_REL"
@@ -52,6 +52,11 @@ dirs755() {
 }
 label_custom() { base "$1"; chcon u:object_r:system_data_file:s0 "$1/$CFG_REL"; }
 owner_mode() { base "$1"; chown 1000:1000 "$1/$CFG_REL"; chmod 644 "$1/$CFG_REL"; touch -d "$T0" "$1/$CFG_REL"; }
+# the file keeps its permission bits: 666 as Storage Isolation creates it; 600 where
+# `stat -c %a` is not three digits (a special bit, or no owner bits)
+mode666() { base "$1"; chmod 666 "$1/$CFG_REL"; touch -d "$T0" "$1/$CFG_REL"; }
+mode4666() { base "$1"; chmod 4666 "$1/$CFG_REL"; touch -d "$T0" "$1/$CFG_REL"; }
+mode044() { base "$1"; chmod 044 "$1/$CFG_REL"; touch -d "$T0" "$1/$CFG_REL"; }
 stale_tmp() {
   base "$1"
   printf 'half a file' > "$1/$SI_REL/.configuration.json.sirm-tmp"
@@ -196,6 +201,9 @@ run_case ok_nul_byte base =cfg =len nul.json
 run_case ok_dirs_755 dirs755 =cfg =len new-nl.json
 run_case ok_label_custom label_custom =cfg =len new-nl.json
 run_case ok_owner_mode owner_mode =cfg =len new-nl.json
+run_case ok_mode_666 mode666 =cfg =len new-nl.json
+run_case ok_mode_4666 mode4666 =cfg =len new-nl.json
+run_case ok_mode_044 mode044 =cfg =len new-nl.json
 run_case ok_stale_tmp stale_tmp =cfg =len new-nl.json
 run_case ok_name_collision collide =cfg =len new-nl.json
 run_case ok_prune prune =cfg =len new-nl.json

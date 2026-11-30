@@ -46,6 +46,16 @@ case " $* " in
   *" -T "*) cat "$STUB/logcat.new" 2>/dev/null; exec sleep 30 ;;
 esac
 S
+# stat -c %a <file>, as toybox takes it on Android; BSD stat (macOS) spells it -f %Lp.
+REAL_STAT=$(command -v stat)
+export REAL_STAT
+cat > "$STUB/bin/stat" <<'S'
+if [ "$1" = -c ] && [ "$2" = %a ] && [ $# = 3 ]; then
+  "$REAL_STAT" -c %a "$3" 2>/dev/null || "$REAL_STAT" -f %Lp "$3" 2>/dev/null
+  exit
+fi
+exec "$REAL_STAT" "$@"
+S
 cat > "$STUB/bin/sha256sum" <<'S'
 #!/bin/sh
 if command -v shasum >/dev/null 2>&1; then exec shasum -a 256 "$@"; fi

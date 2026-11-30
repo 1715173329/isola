@@ -85,6 +85,7 @@ wreset() {
   reset
   rm -f "$STUB"/*.log "$STUB"/*.fail
   echo u:object_r:fictional_rules_file:s0 > "$STUB/label"
+  chmod 600 "$CFG"
   cp "$CFG" "$OLDF"
   printf '%s' '{"packages":[{"user_id":0,"package_name":"org.example.notes","enabled":false}],"mount_dirs_templates":[]}' > "$NEWF"
 }
@@ -270,7 +271,22 @@ t_commit_no_file_yet() {
   check "new file: no BACKUP" lacks '^BACKUP='
   check "new file: written" cmp -s "$CFG" "$NEWF"
   check "new file: default label" grep -qsx "u:object_r:adb_data_file:s0 $TMPF" "$STUB/chcon.log"
+  check "new file: mode 600" test "$(mode "$CFG")" = 600
   ok "commit with SHA none creates a missing file"
+}
+
+# The file keeps its permission bits (Storage Isolation creates it 666); backups stay 600.
+t_commit_keeps_mode() {
+  for m in 666 644; do
+    wreset
+    chmod "$m" "$CFG"
+    commit_new "$(hsha "$CFG")"
+    check "keep mode $m: OK" has 'OK=1'
+    check "keep mode $m: file mode" test "$(mode "$CFG")" = "$m"
+    check "keep mode $m: backup mode 600" test "$(mode "$(lone_backup)")" = 600
+    check "keep mode $m: chown root:root" grep -qsx "0:0 $TMPF" "$STUB/chown.log"
+  done
+  ok "commit keeps the file's mode"
 }
 
 t_commit_keeps_webui_stage() {
@@ -325,6 +341,7 @@ write_cases() {
   t_copy_fails
   t_rename_fails
   t_commit_no_file_yet
+  t_commit_keeps_mode
   t_commit_keeps_webui_stage
   t_stage_rules
   t_restore

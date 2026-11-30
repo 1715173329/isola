@@ -412,10 +412,13 @@ install_file() {
   src=$1
   ctx=$(ls -Z "$CONFIG" 2>/dev/null | cut -d' ' -f1)
   [ -n "$ctx" ] && [ "$ctx" != "?" ] || ctx=u:object_r:adb_data_file:s0
+  # Keep the file's permission bits (Storage Isolation creates it 666); 600 for a new file.
+  perm=$(stat -c %a "$CONFIG" 2>/dev/null)
+  case "$perm" in [0-7][0-7][0-7]) ;; *) perm=600 ;; esac
   tmp=$SI_DIR/.configuration.json.sirm-tmp
   cp "$src" "$tmp" || { rm -f "$tmp"; die "cannot write $tmp"; }
   chown 0:0 "$tmp"
-  chmod 600 "$tmp"
+  chmod "$perm" "$tmp"
   chcon "$ctx" "$tmp" 2>/dev/null
   sync
   mv -f "$tmp" "$CONFIG" || { rm -f "$tmp"; die "rename failed"; }

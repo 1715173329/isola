@@ -87,7 +87,7 @@ Isola edits that file and restarts the server. Each write:
 1. checks the file's SHA-256 against what was loaded, and stops if it changed;
 2. copies the current file to
    `/data/adb/storage_isolation_rule_manager/backups/` (the newest 30 are kept);
-3. writes a temporary file with `root:root`, mode `600` and the original SELinux
+3. writes a temporary file with `root:root`, the old file's mode and its SELinux
    label, then renames it over the old one;
 4. restarts the server and waits for an `Added package` log line for every rule;
 5. optionally force-stops the changed apps, so they pick up the new mounts.
