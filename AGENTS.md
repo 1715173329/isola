@@ -28,6 +28,9 @@
     - switching Zygisk.
   - **How:**
     - Use fictional data only, and report the results.
+    - One exception (owner, 2026-11-29: "直接用真实规则"): the Pixel 7's own rule file
+      may be read and used there. Never copy it, its app list, or its contents into git,
+      the docs or messages.
     - Before each sitting, check that `ro.product.model` is a Pixel 7.
     - Pin every `adb` call with `-s`, under the shared `emu_lock`.
     - Never put the serial in git.
