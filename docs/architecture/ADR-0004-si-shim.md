@@ -44,6 +44,7 @@ Supersedes ADR-0001 and ADR-0003 for the next release: neither is reverted, but 
    - **A Zygisk implementation is present:** Magisk's built-in Zygisk, or a NeoZygisk/ZygiskNext module. Without one the shim can't load, and the installer says so.
    - **SI's app is installed** (`moe.shizuku.redirectstorage`, user 0). Without it the shim idles.
    - **The SDK.** Below 37 the shim idles.
+   - **Isola Engine older than 0.3.2.** Its module `isola_engine` is active (no `disable` or `remove`) with `versionCode` below 5. Engine 0.3.1 doesn't stand by while SI runs, so both would apply rules. The warning says to remove it and reboot, or to update it to 0.3.2, before using SI (engine centre, 2026-11-30).
    - The installer never changes the permissions of `/data/adb/modules` (on the Pixel 7 that folder is 777, origin unknown).
 6. **Uninstall.** Removing the module in the root manager removes the shim at the next reboot.
    - A new `uninstall.sh` removes only the `shim/` state folder. The rule file, backups and settings stay, as they do when 2.x is removed today.

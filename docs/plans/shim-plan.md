@@ -52,7 +52,7 @@ Not in scope: the 3.0 app, WebUI features, Isola Engine, the test-workflow redes
 - keeps the zip under 64 KB.
 
 **`customize.sh`:**
-- warns, never aborts, on: no arm64 (it then leaves `zygisk/` out), no Zygisk, no SI app, SDK below 37;
+- warns, never aborts, on: no arm64 (it then leaves `zygisk/` out), no Zygisk, no SI app, SDK below 37, and an active `isola_engine` with `versionCode` below 5 (0.3.1 or older: "remove it and reboot, or update it to 0.3.2, before using Storage Isolation");
 - touches only `$MODPATH` and Isola's data folder, never `/data/adb/modules`' own mode.
 
 **`service.sh`:**
@@ -78,12 +78,16 @@ Script: `docs/evidence/shim/avd.sh`, unattended, modelled on `perf/root-timing.s
 ## SH4: one Pixel 7 sitting
 Standing exception, one batched sitting per release. The owner unlocks once and flips one batched set of switches.
 1. Run the preflight; back up the real rule file and SI's folder at rest.
-2. Install the release zip and reboot. The owner unlocks.
-3. **SI from Play plus its one root grant**, as the owner decides in Q4.
-4. Run K1, K2 (the fictional probe only), K5 (timing) and K7.
-5. Do one more reboot for K3. The owner unlocks.
-6. Remove SI and the probe, restore the folder and the rule file exactly, and run the exit checks.
-7. Check what the module's install path does to `/data/adb/modules`' mode: record it, change nothing.
+2. **Engine first** (engine centre's rollout order): engine 0.3.1 doesn't stand by for SI.
+   - Remove the `isola_engine` module and reboot.
+   - Confirm isolad isn't running before SI or the shim goes in.
+   - Its end state is the owner's Q5. The default is that the engine stays off.
+3. Install the release zip and reboot. The owner unlocks.
+4. **SI from Play plus its one root grant**, as the owner decides in Q4.
+5. Run K1, K2 (the fictional probe only), K5 (timing) and K7, plus the installer's engine warning (step 2's state).
+6. Do one more reboot for K3. The owner unlocks.
+7. Remove the probe and restore the rule file exactly. SI, the shim and the engine end as the owner decides in Q5.
+8. Check what the module's install path does to `/data/adb/modules`' mode: record it, change nothing.
 
 ## SH6: release
 1. **Pixel 11 Pro pull test.** Per-step approval: install the zip, then check SI's list. That phone has no SI for user 0, so it needs the owner.
@@ -92,4 +96,4 @@ Standing exception, one batched sitting per release. The owner unlocks once and 
 ## Order
 SH0 → SH1 and SH2 (one worker, one branch) → SH3 → SH4 → SH5 → SH6.
 
-The worker starts on the owner's Q1–Q3 answers. SH4 waits for Q4.
+The worker starts on the owner's Q1–Q3 answers. SH4 waits for Q4 and Q5.
