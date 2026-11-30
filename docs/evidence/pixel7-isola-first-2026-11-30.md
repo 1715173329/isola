@@ -180,7 +180,7 @@ fictional rule file. Isola never read or wrote SI's live file.
 | Reload rules (605 ms) | The app reloaded the engine only. Whether SI's server also re-read the changed file isn't known. The time could include contention, so the 605 ms may not be clean. |
 | S2's live line and the probe's mountinfo | **Can't be attributed.** The mount source `Android/data/dev.isola.probe/sdcard` is the same for both systems (the layout Isola stays compatible with), and the engine's per-launch log lines had rotated out of the phone's logcat. The line shows the probe was isolated, not which system did it. |
 | Force-stop | No. The app ran `am force-stop` itself. ActivityManager logged it for the probe only. |
-| The two rule writes, and the bytes back to the seed | No. SI's server didn't write the file (the sha after each write matched the app's NEW_SHA). |
+| The two rule writes, and the bytes back to the seed | No sign of it. After each write the file held exactly the expected bytes: `016d9f31…` (5556's bytes for the same flip), then the seed. |
 | P1 and RootTimingTest numbers | Possibly a little higher, from the extra root process. Not measured. |
 
 **Gap:** with the engine installed, neither `sirm.sh` nor the app warns that Storage
