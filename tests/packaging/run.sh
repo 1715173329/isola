@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Host tests for packaging (ADR-0003): build.sh's zip layout and APK checks,
-# install-app.sh against a stub pm, and the customize.sh and action.sh hooks.
+# Host tests for packaging (ADR-0003, ADR-0004): build.sh's zip layout, APK and shim
+# checks, install-app.sh against a stub pm, the customize.sh, action.sh, service.sh and
+# uninstall.sh hooks.
 # Module scripts run under a POSIX shell (dash if installed). No device, no Gradle:
-# a fake aapt2 in a fake SDK stands in for the real one. Fictional data only.
+# a fake aapt2 in a fake SDK stands in for the real one, and fake shim files for the NDK
+# build. Fictional data only.
 # Usage: tests/packaging/run.sh   (PKG_SH=mksh tests/packaging/run.sh to pick a shell)
 set -u
 cd "$(dirname "$0")/../.." || exit 1
@@ -60,9 +62,14 @@ fake_apk() {
   if [ "${1:-}" = sirm ]; then cp "$2" "$T/apkdir/assets/sirm/sirm.sh"; fi
   (cd "$T/apkdir" && zip -qr "$T/fake.apk" .)
 }
+# Fake shim build output; build() passes it as SHIM_DIR unless SHIM_FAKE is empty.
+SHIM_FAKE=$T/shim
+mkdir -p "$SHIM_FAKE"
+echo "fictional so" > "$SHIM_FAKE/arm64-v8a.so"
+echo "fictional dex" > "$SHIM_FAKE/shim.dex"
 build() {
   rm -rf "$T/dist"
-  OUT=$(ANDROID_HOME=$SDK ANDROID_SDK_ROOT='' DIST_DIR=$T/dist ./build.sh "$@" 2>&1)
+  OUT=$(ANDROID_HOME=$SDK ANDROID_SDK_ROOT='' DIST_DIR=$T/dist SHIM_DIR=$SHIM_FAKE ./build.sh "$@" 2>&1)
   RC=$?
 }
 ZIP=$T/dist/Isola-$VERSION.zip
@@ -78,7 +85,50 @@ t_build_no_apk() {
   check "no-apk: webroot" in_zip webroot/index.html
   check "no-apk: no isola.apk" not_in_zip isola.apk
   check "no-apk: no dotfiles" not_in_zip .DS_Store
-  ok "build.sh --no-apk: module/ alone, as in 2.x"
+  check "no-apk: uninstall.sh" in_zip uninstall.sh
+  check "no-apk: shim library" in_zip zygisk/arm64-v8a.so
+  check "no-apk: shim dex" in_zip shim.dex
+  check "no-apk: NOTICE" in_zip NOTICE
+  check "no-apk: same shim bytes" sh -c 'unzip -p "$1" zygisk/arm64-v8a.so | cmp -s - "$2"' _ "$ZIP" "$SHIM_FAKE/arm64-v8a.so"
+  check "no-apk: NOTICE is the MIT notice" sh -c 'unzip -p "$1" NOTICE | grep -q "Copyright (c) 2017 Rikka"' _ "$ZIP"
+  check "no-apk: under 64 KiB" test "$(wc -c < "$ZIP")" -lt 65536
+  ok "build.sh --no-apk: module/ and the shim, the release zip"
+}
+
+t_build_no_shim() {
+  build --no-apk --no-shim
+  check "no-shim: exit 0" rc_is 0
+  check "no-shim: module.prop" in_zip module.prop
+  check "no-shim: no library" not_in_zip zygisk/arm64-v8a.so
+  check "no-shim: no dex" not_in_zip shim.dex
+  check "no-shim: no NOTICE" not_in_zip NOTICE
+  ok "build.sh --no-shim leaves the shim out"
+}
+
+t_build_shim_missing() {
+  rm -rf "$T/empty-shim"
+  mkdir -p "$T/empty-shim"
+  rm -rf "$T/dist"
+  OUT=$(DIST_DIR=$T/dist SHIM_DIR=$T/empty-shim ./build.sh --no-apk 2>&1)
+  RC=$?
+  check "shim missing: exit 1" rc_is 1
+  check "shim missing: says which" has "no $T/empty-shim/arm64-v8a.so"
+  check "shim missing: no zip" test ! -f "$ZIP"
+  ok "build.sh refuses a shim folder without the built files"
+}
+
+t_build_size_limit() {
+  rm -rf "$T/big-shim"
+  mkdir -p "$T/big-shim"
+  head -c 70000 /dev/urandom > "$T/big-shim/arm64-v8a.so"
+  cp "$SHIM_FAKE/shim.dex" "$T/big-shim/shim.dex"
+  rm -rf "$T/dist"
+  OUT=$(DIST_DIR=$T/dist SHIM_DIR=$T/big-shim ./build.sh --no-apk 2>&1)
+  RC=$?
+  check "too big: exit 1" rc_is 1
+  check "too big: says why" has "must stay under 64 KiB"
+  check "too big: no zip" test ! -f "$ZIP"
+  ok "build.sh keeps a zip without the APK under 64 KiB"
 }
 
 t_build_given_apk() {
@@ -133,6 +183,8 @@ t_build_usage() {
   check "missing apk: exit 2" rc_is 2
   build --bogus
   check "bad flag: exit 2" rc_is 2
+  build --apk
+  check "apk without a file: exit 2" rc_is 2
   ok "build.sh usage errors"
 }
 
@@ -305,19 +357,33 @@ fake_module() {
   M=$T/mod
   rm -rf "$M" "$T/hook.log"
   mkdir -p "$M/bin"
-  cp module/customize.sh module/action.sh module/module.prop "$M/"
+  cp module/customize.sh module/action.sh module/service.sh module/uninstall.sh module/module.prop "$M/"
   printf '#!/bin/sh\necho "install-app $*" >> "$T/hook.log"\necho "Isola app installed (version 300)."\n' > "$M/bin/install-app.sh"
   printf '#!/bin/sh\necho "sirm $*" >> "$T/hook.log"\n' > "$M/bin/sirm.sh"
 }
-# Sources customize.sh like the installer does, with its helpers stubbed and
-# mkdir and chmod shadowed so nothing outside $T is touched.
+# The phone's paths under a test root (ISOLA_TEST_ROOT): fictional modules and apps.
+ROOT_T=$T/root
+fake_root() {
+  rm -rf "$ROOT_T"
+  mkdir -p "$ROOT_T/data/adb/modules" "$ROOT_T/data/data"
+  chmod 777 "$ROOT_T/data/adb/modules"
+}
+# A fictional installed module under the test root: fake_mod <id> <versionCode> [name].
+fake_mod() {
+  mkdir -p "$ROOT_T/data/adb/modules/$1"
+  printf 'id=%s\nname=%s\nversionCode=%s\n' "$1" "${3:-$1}" "$2" > "$ROOT_T/data/adb/modules/$1/module.prop"
+}
+# Sources customize.sh like the installer does, with its helpers stubbed. Its paths
+# point under $ROOT_T. ARCH and API come from CZ_ARCH and CZ_API (default arm64, 37).
 customize() {
-  OUT=$(MODPATH=$M BOOTMODE=$1 "$SH" -c '
+  OUT=$(MODPATH=$M BOOTMODE=$1 ARCH=${CZ_ARCH:-arm64} API=${CZ_API:-37} ISOLA_TEST_ROOT=$ROOT_T \
+    PATH="$STUB/bin:$PATH" "$SH" -c '
+    unset MAGISK_VER_CODE
+    [ -n "${CZ_MAGISK:-}" ] && MAGISK_VER_CODE=$CZ_MAGISK
     ui_print() { echo "$1"; }
+    abort() { echo "ABORT $1"; exit 1; }
     set_perm() { :; }
     set_perm_recursive() { :; }
-    mkdir() { :; }
-    chmod() { :; }
     . "$MODPATH/customize.sh"' 2>&1)
   RC=$?
 }
@@ -325,6 +391,7 @@ hook_log_has() { grep -qxF -- "$1" "$T/hook.log" 2>/dev/null; }
 hook_log_empty() { [ ! -s "$T/hook.log" ]; }
 
 t_customize() {
+  fake_root
   fake_module
   : > "$M/isola.apk"
   customize true
@@ -360,8 +427,228 @@ t_action() {
   ok "action.sh is the install fallback, then prints the status"
 }
 
+# A module from a release zip: the shim's files are in it.
+fake_shim_module() {
+  fake_module
+  mkdir -p "$M/zygisk"
+  echo "fictional so" > "$M/zygisk/arm64-v8a.so"
+  echo "fictional dex" > "$M/shim.dex"
+}
+# A phone where the shim can arm: Zygisk Next, SI's app, SDK 37.
+good_phone() {
+  fake_root
+  fake_mod zygisksu 500 "Zygisk Next"
+  mkdir -p "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+}
+mode_of() { ls -ld "$1" | cut -c1-10; }
+
+t_customize_shim_ok() {
+  good_phone
+  fake_shim_module
+  customize true
+  check "shim ok: exit 0" rc_is 0
+  check "shim ok: no shim warning" lacks "! Shim"
+  check "shim ok: no engine warning" lacks "Isola Engine"
+  check "shim ok: library kept" test -f "$M/zygisk/arm64-v8a.so"
+  check "shim ok: after-reboot line" has "Storage Isolation's own app lists your apps"
+  check "shim ok: state folder 700" test "$(mode_of "$ROOT_T/data/adb/storage_isolation_rule_manager/shim")" = drwx------
+  check "shim ok: modules mode untouched" test "$(mode_of "$ROOT_T/data/adb/modules")" = drwxrwxrwx
+  ok "customize.sh: a ready phone gets no shim warning, and /data/adb/modules keeps its mode"
+}
+
+t_customize_shim_warnings() {
+  good_phone
+  fake_shim_module
+  CZ_ARCH=x86_64 customize true
+  check "x86_64: exit 0" rc_is 0
+  check "x86_64: warns" has "! Shim: this phone is x86_64; the shim is arm64 only."
+  check "x86_64: library removed" test ! -e "$M/zygisk"
+  check "x86_64: dex removed" test ! -e "$M/shim.dex"
+  check "x86_64: no after-reboot line" lacks "lists your apps"
+
+  fake_root
+  mkdir -p "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+  fake_mod zygisk-storage-isolation 1 "Storage Isolation Zygisk"
+  fake_mod zygisksu 500 "Zygisk Next"
+  : > "$ROOT_T/data/adb/modules/zygisksu/disable"
+  fake_shim_module
+  customize true
+  check "no zygisk: exit 0" rc_is 0
+  check "no zygisk: warns" has "! Shim: no Zygisk found"
+  check "no zygisk: library kept" test -f "$M/zygisk/arm64-v8a.so"
+
+  for z in "rezygisk ReZygisk" "zygisk_neozygisk NeoZygisk" "zygisknext Zygisk-Next-fictional"; do
+    fake_root
+    mkdir -p "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+    set -- $z
+    fake_mod "$1" 1 "$2"
+    fake_shim_module
+    customize true
+    check "zygisk $1: found" lacks "no Zygisk found"
+  done
+  fake_root
+  mkdir -p "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+  fake_mod fictional_zygisk 1 "NeoZygisk (fictional build)"
+  fake_shim_module
+  customize true
+  check "zygisk by name: found" lacks "no Zygisk found"
+
+  fake_root
+  mkdir -p "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+  printf '#!/bin/sh\n[ "$1" = --sqlite ] && echo "value=1"\n' > "$STUB/bin/magisk"
+  chmod +x "$STUB/bin/magisk"
+  fake_shim_module
+  CZ_MAGISK=28000 customize true
+  check "magisk zygisk: found" lacks "no Zygisk found"
+  printf '#!/bin/sh\n[ "$1" = --sqlite ] && echo "value=0"\n' > "$STUB/bin/magisk"
+  CZ_MAGISK=28000 customize true
+  check "magisk zygisk off: warns" has "no Zygisk found"
+  rm -f "$STUB/bin/magisk"
+
+  good_phone
+  rm -rf "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+  fake_shim_module
+  customize true
+  check "no SI: exit 0" rc_is 0
+  check "no SI: warns" has "! Shim: Storage Isolation's app isn't installed."
+
+  good_phone
+  fake_shim_module
+  CZ_API=36 customize true
+  check "SDK 36: exit 0" rc_is 0
+  check "SDK 36: warns" has "! Shim: Android SDK 36. It stays idle below 37 (Android 17)."
+  check "SDK 36: library kept" test -f "$M/zygisk/arm64-v8a.so"
+  check "never aborts" lacks "ABORT"
+  ok "customize.sh warns, never aborts: not arm64, no Zygisk, no SI app, SDK below 37"
+}
+
+t_customize_engine() {
+  good_phone
+  fake_mod isola_engine 4
+  fake_shim_module
+  customize true
+  check "engine 0.3.1: exit 0" rc_is 0
+  check "engine 0.3.1: warns" has "! Isola Engine 0.3.1 or older is active."
+  check "engine 0.3.1: says what to do" has "! 0.3.2, before using Storage Isolation."
+
+  good_phone
+  fake_mod isola_engine 5
+  fake_shim_module
+  customize true
+  check "engine 0.3.2: no warning" lacks "Isola Engine"
+
+  good_phone
+  fake_mod isola_engine 4
+  : > "$ROOT_T/data/adb/modules/isola_engine/disable"
+  fake_shim_module
+  customize true
+  check "engine disabled: no warning" lacks "Isola Engine"
+
+  good_phone
+  fake_mod isola_engine 4
+  : > "$ROOT_T/data/adb/modules/isola_engine/remove"
+  fake_shim_module
+  customize true
+  check "engine being removed: no warning" lacks "Isola Engine"
+
+  good_phone
+  fake_mod isola_engine 4
+  mkdir -p "$ROOT_T/data/adb/modules_update/isola_engine"
+  printf 'id=isola_engine\nversionCode=5\n' > "$ROOT_T/data/adb/modules_update/isola_engine/module.prop"
+  fake_shim_module
+  customize true
+  check "engine update pending: no warning" lacks "Isola Engine"
+  ok "customize.sh warns about an active Isola Engine below versionCode 5"
+}
+
+# --- service.sh and uninstall.sh ------------------------------------------------
+
+# Stubs for service.sh: getprop says the boot completed, sleep only logs.
+printf '#!/bin/sh\n[ "$1" = sys.boot_completed ] && echo 1\n' > "$STUB/bin/getprop"
+printf '#!/bin/sh\necho "sleep $*" >> "$T/hook.log"\n' > "$STUB/bin/sleep"
+chmod +x "$STUB/bin/getprop" "$STUB/bin/sleep"
+SH_STATE=$ROOT_T/data/adb/storage_isolation_rule_manager/shim
+
+# service_run <status line or ""> [boot id]: one boot with that shim/status.
+service_run() {
+  mkdir -p "$ROOT_T/proc/sys/kernel/random" "$SH_STATE"
+  echo "${2:-boot-1}" > "$ROOT_T/proc/sys/kernel/random/boot_id"
+  if [ -n "$1" ]; then echo "$1" > "$SH_STATE/status"; else rm -f "$SH_STATE/status"; fi
+  OUT=$(ISOLA_TEST_ROOT=$ROOT_T PATH="$STUB/bin:$PATH" "$SH" "$M/service.sh" 2>&1)
+  RC=$?
+}
+desc() { sed -n 's/^description=//p' "$M/module.prop"; }
+desc_is() { [ "$(desc)" = "$1 | $BASE_DESC" ]; }
+BASE_DESC=$(sed -n 's/^description=//p' module/module.prop)
+
+t_service() {
+  fake_root
+  fake_shim_module
+  mkdir -p "$SH_STATE"
+  : > "$SH_STATE/armed"
+  grep -v '^description=' module/module.prop > "$T/prop.rest"
+  service_run "boot-1 active"
+  check "active: exit 0" rc_is 0
+  check "active: watcher started" hook_log_has "sirm watch-start"
+  check "active: description" desc_is "Shim active: Storage Isolation's app lists apps on Android 17."
+  check "active: other lines kept" sh -c 'grep -v "^description=" "$1" | cmp -s - "$2"' _ "$M/module.prop" "$T/prop.rest"
+  check "active: waited 60 s" hook_log_has "sleep 60"
+  check "active: armed cleared" test ! -e "$SH_STATE/armed"
+  check "active: settled logged" grep -q " settled$" "$SH_STATE/breaker.log"
+
+  service_run "boot-2 idle sdk 36" boot-2
+  check "sdk: replaces, never stacks" desc_is "Shim idle: Android SDK 36, needs 37 (Android 17)."
+  service_run "boot-2 idle no-si" boot-2
+  check "no SI" desc_is "Shim idle: Storage Isolation's app isn't installed."
+  service_run "boot-2 idle disabled" boot-2
+  check "disabled" desc_is "Shim idle: the module is off."
+  service_run "boot-1 active" boot-2
+  check "stale status: not loaded" desc_is "Shim not loaded: needs Zygisk (Magisk's, NeoZygisk or Zygisk Next)."
+  service_run "" boot-2
+  check "no status: not loaded" desc_is "Shim not loaded: needs Zygisk (Magisk's, NeoZygisk or Zygisk Next)."
+
+  echo restart > "$SH_STATE/off"
+  service_run "boot-3 off restart" boot-3
+  check "off restart" desc_is "Shim off by the crash breaker (system_server restarted). Delete $SH_STATE/off and reboot to retry."
+  echo unsettled > "$SH_STATE/off"
+  service_run "boot-4 off breaker" boot-4
+  check "off unsettled" desc_is "Shim off by the crash breaker (a boot never settled). Delete $SH_STATE/off and reboot to retry."
+  check "off: never the module's disable" test ! -e "$M/disable"
+
+  i=0
+  while [ "$i" -lt 150 ]; do echo "$i armed" >> "$SH_STATE/breaker.log"; i=$((i + 1)); done
+  service_run "boot-5 active" boot-5
+  check "log trimmed to 100 lines" test "$(wc -l < "$SH_STATE/breaker.log" | tr -d ' ')" = 100
+
+  fake_module
+  rm -f "$T/hook.log"
+  service_run "boot-6 active" boot-6
+  check "no library: left out" desc_is "Shim left out (not arm64)."
+  check "no library: no settle wait" sh -c '! grep -q "sleep 60" "$1"' _ "$T/hook.log"
+  ok "service.sh writes the shim status into the description and settles the boot"
+}
+
+t_uninstall() {
+  fake_root
+  d=$ROOT_T/data/adb/storage_isolation_rule_manager
+  mkdir -p "$d/shim" "$d/backups" "$ROOT_T/data/adb/storage-isolation"
+  : > "$d/shim/armed"; : > "$d/shim/off"; : > "$d/backups/fictional.json"; : > "$d/settings"
+  echo '{}' > "$ROOT_T/data/adb/storage-isolation/configuration.json"
+  OUT=$(ISOLA_TEST_ROOT=$ROOT_T "$SH" module/uninstall.sh 2>&1)
+  RC=$?
+  check "uninstall: exit 0" rc_is 0
+  check "uninstall: shim state gone" test ! -e "$d/shim"
+  check "uninstall: backups kept" test -f "$d/backups/fictional.json"
+  check "uninstall: settings kept" test -f "$d/settings"
+  check "uninstall: rule file kept" test -f "$ROOT_T/data/adb/storage-isolation/configuration.json"
+  ok "uninstall.sh removes the shim's state only"
+}
+
 echo "packaging host tests (shell: $SH)"
 t_build_no_apk
+t_build_no_shim
+t_build_shim_missing
+t_build_size_limit
 t_build_given_apk
 t_build_version_mismatch
 t_build_internet
@@ -378,6 +665,11 @@ t_install_tmp_unwritable
 t_ensure
 t_usage
 t_customize
+t_customize_shim_ok
+t_customize_shim_warnings
+t_customize_engine
 t_action
+t_service
+t_uninstall
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

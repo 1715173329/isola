@@ -26,3 +26,6 @@ design/prototype.html
 
 # Host-local agent settings
 .claude/settings.local.json
+
+# Shim build output (shim/build.sh)
+build/
