@@ -166,3 +166,23 @@ Only the fictional probe was stopped.
 - Macrobenchmark (NA5).
 - The signed build (NA6).
 - KernelSU Next.
+
+## Addendum: Storage Isolation's server was running too
+The engine side reported that Rikka's app started its own server through root at 22:49 local
+time, after the unlock and with SI's Zygisk module still disabled. So for almost the whole
+UI part of this sitting (from about 22:50), SI's server and the engine both ran on the
+fictional rule file. Isola never read or wrote SI's live file.
+
+| Result | Affected? |
+|---|---|
+| Backend detection | No. `sirm.sh status` (P1's sample: `backend=engine engine_state=running`) and the app ("Backend: Isola Engine (running)") both took the engine path. Neither looks for SI's server on that path, so neither noticed it was running. |
+| "2/3 loaded", the rules line, Copy diagnostics | No. These come from `isolad status` and `isolad rules`. |
+| Reload rules (605 ms) | The app reloaded the engine only. Whether SI's server also re-read the changed file isn't known. The time could include contention, so the 605 ms may not be clean. |
+| S2's live line and the probe's mountinfo | **Can't be attributed.** The mount source `Android/data/dev.isola.probe/sdcard` is the same for both systems (the layout Isola stays compatible with), and the engine's per-launch log lines had rotated out of the phone's logcat. The line shows the probe was isolated, not which system did it. |
+| Force-stop | No. The app ran `am force-stop` itself. ActivityManager logged it for the probe only. |
+| The two rule writes, and the bytes back to the seed | No. SI's server didn't write the file (the sha after each write matched the app's NEW_SHA). |
+| P1 and RootTimingTest numbers | Possibly a little higher, from the extra root process. Not measured. |
+
+**Gap:** with the engine installed, neither `sirm.sh` nor the app warns that Storage
+Isolation's own server is also running. Two isolation systems on one rule file can conflict
+at app start. A fix needs a design decision; see the control centre's report.
