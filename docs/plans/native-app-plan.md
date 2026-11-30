@@ -68,6 +68,12 @@ backup.
 Baseline Profile; Macrobenchmark against the ADR-0001 targets on the AVD, then on the
 Pixel (owner's go); results in `docs/performance/`.
 
+Already done ahead of NA5 (2026-11-30, [evidence](../evidence/readstate-perf-avd-2026-11-30.md)):
+`readState` on the engine path no longer scans `/proc` for Storage Isolation's server. A found
+pid is checked with one `cmdline` read, and a rescan runs in the background at most every 10 s,
+so no read pays for a scan except the first one in the root process. On emulator-5556 the read went
+from 3.6 ms back to 0.24 ms root-side. The Pixel 7 rerun is still to do (37.9 ms there before).
+
 ### NA6. Release 3.0.0 (control centre)
 `check.sh` green; R6-style smoke on the Pixel (cold start, toggle, server sheet, Reload,
 each with the owner's go); signed build; push and tag with the owner's go. Rollback:

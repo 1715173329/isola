@@ -151,7 +151,7 @@ internal class RootOps(
             blob.serverVersion = readText(File(paths.siDir, ".server_version"))
         } else {
             // Rikka's server next to the engine: both apply rules at app start, so S1 and S7 warn.
-            // A server that starts shows up within ProcessWatch's interval (10 s).
+            // A server that starts shows up within ProcessWatch's interval (10 s), scanned off the read.
             blob.serverPid = serverBesideEngine.pid()
         }
         blob.micros = (System.nanoTime() - started) / NANOS_PER_MICRO

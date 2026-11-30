@@ -45,8 +45,12 @@ detekt then asked for fewer returns in `ProcessWatch.pid`. The same logic, rewri
 built again and run in a second sitting at 08:12 UTC with the same checks: `readState` app
 p50 / p95 667 / 1249, root 237 / 698.
 
+## Follow-up: the rescan off the read path
+Branch `readstate-bg`: `ProcessWatch` now rescans on a daemon thread. A read only checks a found
+pid, or returns the cached 0, so only the first read in the root process scans in line. A
+server that ends reads as 0 at once, and a new one shows up within 10 s plus one read.
+
 ## Not covered
-- The Pixel 7: rerun RootTimingTest there when it is free. With about 36 ms per scan there,
-  one read every 10 s at most still pays for it while the server isn't running.
+- The Pixel 7: rerun RootTimingTest there in the next sitting.
 - A server that starts beside the engine: the unit tests cover the 10 s interval and the
   rescan when a found server ends (`ProcessWatchTest`); no device run started one.

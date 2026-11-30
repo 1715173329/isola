@@ -2,6 +2,7 @@ package io.github.nongfsq.isola.root
 
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.Executors
 
 /**
  * `pidof` without a process: scans `/proc/<pid>/cmdline` for programs whose `argv[0]`, or its
@@ -56,36 +57,70 @@ internal object ProcScan {
  * every `readState` took it from 2.25 ms to 37.9 ms when the program never runs, since the
  * scan then reads every `/proc/<pid>/cmdline`).
  *
- * - A pid it found is checked with one `cmdline` read; when that process ended, it scans again
- *   at once.
- * - When the program isn't running, it scans at most once per [intervalNanos], so a program
- *   that starts shows up within that time.
+ * Only the first call scans in line. After that a read costs at most one `cmdline` read:
+ * - a pid it found is checked; when that process ended, the read gets 0 and a scan starts in
+ *   the [background];
+ * - when the program isn't running, a background scan starts at most once per
+ *   [intervalNanos], so a program that starts shows up within that time plus one read.
  */
 internal class ProcessWatch(
     private val name: String,
     private val proc: File = File("/proc"),
     private val intervalNanos: Long = DEFAULT_INTERVAL_NANOS,
     private val clock: () -> Long = System::nanoTime,
+    private val background: (Runnable) -> Unit = { task -> BACKGROUND.execute(task) },
 ) {
+    private val names = setOf(name)
     private var pid = 0
     private var scannedAt: Long? = null
+    private var scanning = false
 
     /** The pid, or 0 when it isn't running. */
     @Synchronized
     fun pid(): Int {
-        val names = setOf(name)
-        val stillRunning = pid > 0 && ProcScan.nameOf(pid, names, proc) != null
-        if (!stillRunning && (pid > 0 || dueForScan())) {
-            pid = ProcScan.pids(names, proc)[name] ?: 0
-            scannedAt = clock()
+        val last = scannedAt
+        when {
+            last == null -> {
+                store(scan())
+            }
+
+            pid > 0 && ProcScan.nameOf(pid, names, proc) == null -> {
+                pid = 0
+                scanInBackground()
+            }
+
+            pid == 0 && clock() - last >= intervalNanos -> {
+                scanInBackground()
+            }
         }
         return pid
     }
 
-    /** No pid: scan when it never scanned, or the last scan is [intervalNanos] old. */
-    private fun dueForScan(): Boolean = scannedAt?.let { clock() - it >= intervalNanos } ?: true
+    private fun scan(): Int = ProcScan.pids(names, proc)[name] ?: 0
+
+    private fun store(found: Int) {
+        pid = found
+        scannedAt = clock()
+    }
+
+    private fun scanInBackground() {
+        if (scanning) return
+        scanning = true
+        background {
+            val found = scan()
+            synchronized(this) {
+                store(found)
+                scanning = false
+            }
+        }
+    }
 
     companion object {
         const val DEFAULT_INTERVAL_NANOS: Long = 10_000_000_000L
+
+        /** One daemon thread for every watch in the root process; it idles between scans. */
+        private val BACKGROUND by lazy {
+            Executors.newSingleThreadExecutor { task -> Thread(task, "isola-proc-watch").apply { isDaemon = true } }
+        }
     }
 }
