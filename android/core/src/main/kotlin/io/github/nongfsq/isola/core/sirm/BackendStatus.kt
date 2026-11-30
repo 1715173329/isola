@@ -3,6 +3,7 @@ package io.github.nongfsq.isola.core.sirm
 import io.github.nongfsq.isola.core.engine.EngineError
 import io.github.nongfsq.isola.core.engine.EnginePending
 import io.github.nongfsq.isola.core.engine.EngineReply
+import io.github.nongfsq.isola.core.engine.EngineState
 import io.github.nongfsq.isola.core.engine.EngineVersion
 import io.github.nongfsq.isola.core.root.BackendProbe
 import io.github.nongfsq.isola.core.root.ExecOutput
@@ -32,6 +33,12 @@ public enum class BackendCondition {
 
     /** The engine answered with an error, or a state this app does not know. */
     NOT_RESPONDING,
+
+    /**
+     * Engine P8: isolad stepped aside because Storage Isolation's server is running
+     * (`ENGINE_STATE=standby`); Storage Isolation applies the rules.
+     */
+    STANDBY,
 }
 
 /**
@@ -55,8 +62,16 @@ public data class BackendStatus(
      * or later only): "turns off at reboot". Null otherwise.
      */
     val pending: EnginePending? = null,
+    /**
+     * Rikka's own `storage_isolation` server, found running while the engine is the backend
+     * (`SI_SERVER_PID`). Both apply rules at app start (the Pixel 7 sitting, 2026-11-30).
+     */
+    val siServerPid: Int? = null,
 ) {
     val running: Boolean get() = condition == BackendCondition.RUNNING
+
+    /** The engine isolates and Storage Isolation's server runs too: the "use one" warning. */
+    val bothRunning: Boolean get() = kind == BackendKind.ENGINE && running && siServerPid != null
 
     public companion object {
         public fun from(reply: SirmReply): BackendStatus {
@@ -64,13 +79,7 @@ public data class BackendStatus(
             val pid = reply["SERVER_PID"]?.trim()?.toIntOrNull()
             val condition =
                 if (engine) {
-                    when (reply["ENGINE_STATE"]) {
-                        "running" -> if (pid != null) BackendCondition.RUNNING else BackendCondition.NOT_RESPONDING
-                        "stopped" -> BackendCondition.STOPPED
-                        "refused" -> BackendCondition.REFUSED
-                        "unsupported" -> BackendCondition.UNSUPPORTED
-                        else -> BackendCondition.NOT_RESPONDING
-                    }
+                    engineCondition(reply["ENGINE_STATE"], pid)
                 } else {
                     if (pid != null) BackendCondition.RUNNING else BackendCondition.STOPPED
                 }
@@ -92,6 +101,7 @@ public data class BackendStatus(
                         ?.let { value ->
                             EnginePending.entries.firstOrNull { it.wire == value } ?: EnginePending.UNKNOWN
                         },
+                siServerPid = if (engine) reply["SI_SERVER_PID"]?.trim()?.toIntOrNull() else null,
             )
         }
 
@@ -105,7 +115,7 @@ public data class BackendStatus(
             configSha: String?,
         ): BackendStatus =
             if (probe.engineInstalled) {
-                engine(probe, configExists, configSha)
+                engine(probe, configExists, configSha).copy(siServerPid = probe.serverPid)
             } else {
                 BackendStatus(
                     BackendKind.STORAGE_ISOLATION,
@@ -141,7 +151,12 @@ public data class BackendStatus(
                 snapshot != null -> {
                     val pid = snapshot.engine?.pid
                     base.copy(
-                        condition = if (pid != null) BackendCondition.RUNNING else BackendCondition.NOT_RESPONDING,
+                        condition =
+                            when {
+                                snapshot.engine?.state == EngineState.STANDBY -> BackendCondition.STANDBY
+                                pid != null -> BackendCondition.RUNNING
+                                else -> BackendCondition.NOT_RESPONDING
+                            },
                         pid = pid,
                         version = snapshot.version,
                         pending = snapshot.pending,
@@ -184,6 +199,20 @@ public data class BackendStatus(
                     val code = failed.code ?: "exit ${failed.exit}"
                     base.copy(detail = code + failed.message?.let { ": $it" }.orEmpty())
                 }
+            }
+
+        /** `ENGINE_STATE` as a condition; "running" with no PID is not believable. */
+        private fun engineCondition(
+            state: String?,
+            pid: Int?,
+        ): BackendCondition =
+            when (state) {
+                "running" -> if (pid != null) BackendCondition.RUNNING else BackendCondition.NOT_RESPONDING
+                "stopped" -> BackendCondition.STOPPED
+                "refused" -> BackendCondition.REFUSED
+                "standby" -> BackendCondition.STANDBY
+                "unsupported" -> BackendCondition.UNSUPPORTED
+                else -> BackendCondition.NOT_RESPONDING
             }
 
         private fun parse(out: ExecOutput): EngineReply = EngineReply.parse(out.exit, out.stdoutText, out.stderrText)

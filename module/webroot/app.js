@@ -1076,6 +1076,7 @@ function viewList() {
     body += `<section class="banner warn">${svg('warn')}<div class="rt"><span class="rn">Rules changed elsewhere</span><span class="rs">Nothing was overwritten.</span></div>${btn('reload', '', 'tbtn', 'Reload')}</section>`;
   }
   if (!loading && !serverRunning()) body += stoppedBanner();
+  if (!loading && serverRunning()) body += sideBanner();
   if (loading) {
     const w = [['58%', '38%'], ['44%', '52%'], ['66%', '30%'], ['40%', '46%'], ['52%', '34%'], ['48%', '40%']];
     body += `<span class="glabel">Isolated</span><div class="group">${w.map(([a, b]) => `<div class="skr"><span class="skb" style="width:40px;height:40px;border-radius:12px"></span><span style="display:flex;flex-direction:column;gap:8px;flex:1"><span class="skb" style="width:${a};height:14px"></span><span class="skb" style="width:${b};height:10px"></span></span><span class="skb" style="width:56px;height:32px;border-radius:16px"></span></div>`).join('')}</div>`;
@@ -1274,6 +1275,15 @@ function stoppedBanner() {
   return card('Engine not responding', 'Rules may not apply.', btn('server', '', 'tbtn', 'Details'));
 }
 
+// Storage Isolation's own server next to the engine: engine P8 standby, or both running (owner: "加警告").
+function sideBanner() {
+  if (!engine()) return '';
+  const details = btn('server', '', 'tbtn', 'Details');
+  if (engineState() === 'standby') return `<section class="banner acc">${svg('shield')}<div class="rt"><span class="rn">Isola Engine has stepped aside</span><span class="rs">Storage Isolation is running and applies the rules.</span></div>${details}</section>`;
+  if (kv1(S.status, 'SI_SERVER_PID')) return `<section class="banner warn">${svg('warn')}<div class="rt"><span class="rn">Storage Isolation is also running</span><span class="rs">Both apply rules when an app starts. Use one.</span></div>${details}</section>`;
+  return '';
+}
+
 const ROOTS = { magisk: 'Magisk', kernelsu: 'KernelSU', apatch: 'APatch' };
 const ZYGISKS = { magisk: 'built-in Zygisk', neozygisk: 'NeoZygisk', 'zygisk-next': 'Zygisk Next', zygisksu: 'ZygiskSU', none: 'no Zygisk' };
 
@@ -1291,12 +1301,14 @@ function viewEngine() {
   const st = engineState();
   const root = kv1(S.status, 'HOST_ROOT');
   const zy = kv1(S.status, 'HOST_ZYGISK');
-  const state = { running: `PID ${pid}`, stopped: 'not running', refused: 'refused', unsupported: `unsupported API ${kv1(S.status, 'ENGINE_API') || '?'}` }[st] || 'not responding';
+  const state = { running: `PID ${pid}`, standby: 'standing by', stopped: 'not running', refused: 'refused', unsupported: `unsupported API ${kv1(S.status, 'ENGINE_API') || '?'}` }[st] || 'not responding';
   const host = root ? `${ROOTS[root] || root} · ${ZYGISKS[zy] || zy || '?'}` : '';
   const detail = kv1(S.status, 'ENGINE_DETAIL');
   let hint = S.failure || '';
   const pending = kv1(S.status, 'ENGINE_PENDING');
   if (!hint && (pending === 'disable' || pending === 'remove')) hint = 'Engine turns off at reboot.';
+  else if (!hint && st === 'running' && kv1(S.status, 'SI_SERVER_PID')) hint = 'Storage Isolation is also running. Both apply rules when an app starts; use one.';
+  else if (!hint && st === 'standby') hint = 'Isola Engine has stepped aside: Storage Isolation is running.';
   else if (!hint && st === 'refused') hint = `Storage Isolation is active${detail ? `: ${detail}` : ''}`;
   else if (!hint && st === 'error' && detail) hint = detail;
   else if (!hint && zy === 'none') hint = 'No Zygisk: nothing is isolated.';
@@ -1307,7 +1319,7 @@ function viewEngine() {
 ${host ? `<div class="kv"><span class="kv-k">Host</span><span class="kv-v">${esc(host)}</span></div>` : ''}
 <div class="kv"><span class="kv-k">Rules</span><span class="kv-v">${esc(rulesText(pid))}</span></div>
 ${hint ? `<p class="hint amber" style="margin:0">${esc(hint)}</p>` : ''}
-${btn('start', '', 'tonal wide', `${svg('restart', 's')}${action}`, `style="margin-top:4px" ${S.applying || st === 'unsupported' ? 'disabled' : ''}`)}
+${btn('start', '', 'tonal wide', `${svg('restart', 's')}${action}`, `style="margin-top:4px" ${S.applying || st === 'unsupported' || st === 'standby' ? 'disabled' : ''}`)}
 </div>
 <span class="glabel">Protections</span>
 <div class="group"><div class="row static"><span class="ficon acc">${svg('check', 's')}</span><span class="rt"><span class="rn">Always on</span><span class="rs wrap">Isolated at launch · Remount repair · Locked until unlock</span></span></div></div>`;

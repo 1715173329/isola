@@ -61,7 +61,7 @@ These contracts carry over from the draft unchanged. Native code must not break 
 | B3 | Plain on/off settings (exports, server settings) use the stock M3 `Switch`, without its border | It's the platform control, and those settings don't need the shield | A second custom switch |
 | B4 | Press feedback on rows is the Material ripple, not the draft's 0.98 scale | The ripple is the Android idiom for a pressed row. Scaling a full-width row inside a clipped group pulls its edges away from the card | Scale plus ripple: two kinds of feedback for one press |
 | B5 | Banners are our own composable, `IsolaBanner` | Compose Material 3 has no banner component | `Card` with buttons: wrong semantics and spacing |
-| B6 | The Undo snackbar keeps the draft's 5 s, through a custom host that wraps the M3 `Snackbar` | M3's short duration is 4 s, and its host can't follow our reduced-motion rule | `SnackbarDuration.Short` |
+| B6 | The Undo snackbar stays 10 s (owner, 2026-11-30, after the Pixel 7 sitting: 5 s was too short), through a custom host that wraps the M3 `Snackbar` | M3's short duration is 4 s, and its host can't follow our reduced-motion rule | `SnackbarDuration.Short` |
 | B7 | Choose / Preview on S3–S4 uses pill tabs, our own `PillTabs` | M3 `SegmentedButton` draws borders between segments and shows a check mark; `TabRow` draws an underline. Both break section A | — |
 | B8 | Group cards use a per-theme surface mapping (section C3), not one Material role | It keeps the approved look: white groups on a light page, lighter groups on a dark page | `surfaceContainerLow` everywhere: in dark mode the groups would be darker than the page |
 | B9 | System font (`FontFamily.Default`, Roboto). No bundled fonts | The draft says the module ships no fonts. It keeps the APK small and the type native | Bundling Roboto Flex |
@@ -406,6 +406,8 @@ Banner copy is the 2.1 copy, unchanged:
 | Engine refused | Engine refused to start | Storage Isolation is still active. | **Details** (opens S7) |
 | Engine unsupported | Engine version not supported | Update Isola. | **Details** |
 | Engine not responding | Engine not responding | Rules may not apply. | **Details** |
+| Both running (S1, 2026-11-30) | Storage Isolation is also running | Both apply rules when an app starts. Use one. | **Details** |
+| Engine standby (engine P8, info) | Isola Engine has stepped aside | Storage Isolation is running and applies the rules. | **Details** |
 | No storage permission (S2) [A6] | Has no storage permission. | — | — |
 | Core system app (S2) [A6] | Core system app | — | — |
 
@@ -708,7 +710,7 @@ These extend the draft's A1–A7 for the native build. IDs are NA-A*n*.
 | NA-A2 | Every text pair in C5 meets 4.5:1 and every listed non-text pair meets 3:1, in light and dark | Automated (`teal_scheme.py`); plus two wallpapers on the Pixel (human) |
 | NA-A3 | No screen draws a divider line, a check mark on a selection, or unequal paired buttons | Human review of the NA-A6 screenshots |
 | NA-A4 | The isolation switch flips within one frame of the tap and announces its state | Runtime (Macrobenchmark frame trace) and TalkBack (human) |
-| NA-A5 | The Undo snackbar stays 5 s (longer with TalkBack on), and Undo restores the file byte for byte | Automated (SHA) and runtime |
+| NA-A5 | The Undo snackbar stays 10 s (longer with TalkBack on), and Undo restores the file byte for byte | Automated (SHA) and runtime |
 | NA-A6 | Every state in sections G and H renders in light and dark at 360 dp, at font scale 1.0 and 2.0, with nothing clipped | Automated screenshot tests on the AVD, then human review |
 | NA-A7 | With *Remove animations* on, nothing moves through space, and the shimmer and spinner are static | Runtime (AVD, setting on) |
 | NA-A8 | Predictive back from S2 shows S1 in its frozen order; the re-sort happens only after the back completes | Runtime (AVD, API 34+) |

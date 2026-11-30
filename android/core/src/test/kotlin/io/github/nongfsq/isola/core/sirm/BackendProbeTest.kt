@@ -6,7 +6,9 @@ import io.github.nongfsq.isola.core.root.BackendProbe
 import io.github.nongfsq.isola.core.root.ExecOutput
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The backend from the root side's direct reads (ADR-0002 Amendment 1), by the same rules as
@@ -130,5 +132,24 @@ class BackendProbeTest {
             )
         assertEquals(EnginePending.REMOVE, reply("0.2.0").pending)
         assertNull(reply("0.1.0").pending)
+    }
+
+    @Test
+    fun `Storage Isolation's server next to a running engine, and P8 standby`() {
+        val both = status(BackendProbe(true, engineStatus = running, serverPid = 900))
+        assertEquals(BackendKind.ENGINE, both.kind)
+        assertEquals(900, both.siServerPid)
+        assertTrue(both.bothRunning)
+        assertFalse(status(BackendProbe(true, engineStatus = running)).bothRunning)
+        val text =
+            running.stdoutText.replace(
+                "engine state=running reason=-",
+                "engine state=standby reason=storage-isolation-running",
+            )
+        val standby =
+            status(BackendProbe(true, engineStatus = ExecOutput(0, text.toByteArray(), ByteArray(0)), serverPid = 900))
+        assertEquals(BackendCondition.STANDBY, standby.condition)
+        assertEquals(4242, standby.pid)
+        assertFalse(standby.bothRunning)
     }
 }

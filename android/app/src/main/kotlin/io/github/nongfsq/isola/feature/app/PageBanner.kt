@@ -107,6 +107,10 @@ private fun backendBanner(
                 R.string.banner_engine_not_responding_sub,
             )
         }
+
+        BackendCondition.STANDBY -> {
+            PageBanner(BannerKind.Info, R.string.banner_engine_standby_title, R.string.banner_engine_standby_sub)
+        }
     }
 
 /** At most two banners at once (addendum F3), stacked 8 dp apart. */

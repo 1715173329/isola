@@ -92,6 +92,35 @@ class ListScreenTest {
     }
 
     @Test
+    fun storageIsolationNextToTheEngineShowsTheUseOneBanner() {
+        var opened = 0
+        compose.setContent {
+            IsolaTheme(dynamic = false) {
+                ListContentScreen(
+                    ui().copy(engine = true, bothRunning = true),
+                    ListActions(onOpenServer = { opened++ }),
+                )
+            }
+        }
+        compose.onNodeWithText("Storage Isolation is also running").assertExists()
+        compose.onNodeWithText("Both apply rules when an app starts. Use one.").assertExists()
+        compose.onNodeWithText("Details").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun engineStandbyShowsTheSteppedAsideBanner() {
+        compose.setContent {
+            IsolaTheme(dynamic = false) {
+                ListContentScreen(ui().copy(engine = true, backend = BackendCondition.STANDBY), ListActions())
+            }
+        }
+        compose.onNodeWithText("Isola Engine has stepped aside").assertExists()
+        compose.onNodeWithText("Storage Isolation is running and applies the rules.").assertExists()
+        compose.onNodeWithText("Storage Isolation is also running").assertDoesNotExist()
+    }
+
+    @Test
     fun groupsRowsAndSubtitles() {
         compose.setContent { IsolaTheme(dynamic = false) { ListContentScreen(ui(), ListActions()) } }
         compose.onNodeWithText("Isolated · 1").assertExists()

@@ -228,7 +228,7 @@ class RootOpsTest {
     }
 
     @Test
-    fun `readState on a running engine asks status only, and never scans for the server`() {
+    fun `readState on a running engine asks status only, and finds Storage Isolation's server next to it`() {
         installIsolad("version" to (0 to "isolad api=1 version=0.2.0\nend\n"))
         fakeProcess(812, "storage_isolation")
         val s = ops(FakeSocket { running.toByteArray() }).readState()
@@ -237,7 +237,10 @@ class RootOpsTest {
         assertTrue(s.isoladExecutable)
         assertEquals(running, s.engineStatus?.stdout?.decodeToString())
         assertNull(s.engineVersion)
-        assertEquals(0, s.serverPid)
+        // Both apply rules at app start, so S1 and S7 warn (Pixel 7 sitting, 2026-11-30).
+        assertEquals(812, s.serverPid)
+        assertEquals(0, s.daemonPid, "the daemon and the version file stay the Storage Isolation path's")
+        assertNull(s.serverVersion)
         assertEquals("", calls())
     }
 
@@ -258,7 +261,10 @@ class RootOpsTest {
         val pending = running.replace("pending=-", "pending=disable")
         val kept = ops(FakeSocket { pending.toByteArray() }).readState()
         assertTrue(kept.engineDisableFile)
-        assertEquals(0, kept.serverPid)
-        assertEquals(812, ops(FakeSocket { running.toByteArray() }).readState().serverPid)
+        assertTrue(kept.toRead().backend.engineInstalled, "pending keeps the engine the backend")
+        assertNull(kept.serverVersion, "and the Storage Isolation path's reads are skipped")
+        val handedOver = ops(FakeSocket { running.toByteArray() }).readState()
+        assertFalse(handedOver.toRead().backend.engineInstalled)
+        assertEquals(812, handedOver.serverPid)
     }
 }

@@ -2,7 +2,9 @@ package io.github.nongfsq.isola.core.sirm
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** `sirm.sh status` on both backends (sirm-contract §3, §5). Values are fictional. */
 class BackendStatusTest {
@@ -61,5 +63,25 @@ class BackendStatusTest {
         assertEquals(BackendCondition.RUNNING, running.condition)
         assertEquals("355", running.version)
         assertEquals(BackendCondition.STOPPED, status("CONFIG_EXISTS=0\nCONFIG_SHA=none\nSERVER_PID=").condition)
+    }
+
+    @Test
+    fun `SI_SERVER_PID on the engine path, and P8 standby`() {
+        val both = status("BACKEND=engine\nENGINE_STATE=running\nSERVER_PID=658\nSI_SERVER_PID=900")
+        assertEquals(900, both.siServerPid)
+        assertTrue(both.bothRunning)
+        val alone = status("BACKEND=engine\nENGINE_STATE=running\nSERVER_PID=658\nSI_SERVER_PID=")
+        assertNull(alone.siServerPid)
+        assertFalse(alone.bothRunning)
+        val standby =
+            status(
+                "BACKEND=engine\nENGINE_STATE=standby\nENGINE_DETAIL=storage-isolation-running\n" +
+                    "SERVER_PID=658\nSI_SERVER_PID=900",
+            )
+        assertEquals(BackendCondition.STANDBY, standby.condition)
+        assertEquals("storage-isolation-running", standby.detail)
+        assertFalse(standby.bothRunning, "standby already stepped aside: no second warning")
+        // The Storage Isolation path ignores the key: there the server is the backend.
+        assertNull(status("SERVER_PID=1234\nSI_SERVER_PID=1234").siServerPid)
     }
 }

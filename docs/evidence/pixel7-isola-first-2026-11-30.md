@@ -186,3 +186,21 @@ fictional rule file. Isola never read or wrote SI's live file.
 **Gap:** with the engine installed, neither `sirm.sh` nor the app warns that Storage
 Isolation's own server is also running. Two isolation systems on one rule file can conflict
 at app start. A fix needs a design decision; see the control centre's report.
+
+## After the sitting: the engine side's restore (engine repo `e105275`)
+The engine side's read-only checks after its restore and reboot passed:
+- **Modules:** as found before the engine run. `isola_engine` and
+  `storage_isolation_rule_manager` are gone.
+- **Isola's data dir:** `/data/adb/storage_isolation_rule_manager` is gone. It held only the
+  seed's empty `backups/`.
+- **Storage Isolation:** live again, from the byte-for-byte backup of its directory.
+- **The rest:** the fictional probes are removed, and the guard app is untouched.
+
+## Follow-ups decided (owner, 2026-11-30, through the coordinator)
+- **Plurals:** "英文按英文规则". The app asks for plurals through English-configured
+  resources.
+- **Both running:** "加警告". Both are now shown:
+  - S1 and S7 warn when Storage Isolation's server runs next to the engine (`SI_SERVER_PID`);
+  - engine P8's standby appears as its own state.
+- **Undo snackbar:** "延长到约 10 秒".
+- **`customize.sh`:** now says "your root manager".

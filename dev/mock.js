@@ -2,6 +2,8 @@
 // Backend: Storage Isolation by default; `#engine` (running), `#engine=stopped`,
 // `#engine=refused` or `#engine=unsupported` in the URL fakes Isola Engine instead.
 // `#engine=pending` is a running engine 0.2.0 whose module turns off at reboot.
+// `#engine=both` is a running engine with Storage Isolation's own server up too;
+// `#engine=standby` is engine P8, stepped aside while that server runs.
 // `#loaded=unknown` fakes a rotated logcat with no cache (Rules: Unknown until a restart);
 // `#loaded=cache` answers from sirm.sh's cache.
 (() => {
@@ -9,6 +11,8 @@
   const fs = { config: window.__SAMPLE__, stageB64: '', backups: [], pid: 4242, notify: '1', watch: '777', fresh: ['org.example.notes'],
     engine: hash.has('engine') ? (hash.get('engine') || 'running') : null, loaded: hash.get('loaded') || 'logcat' };
   if (fs.engine === 'pending') { fs.engine = 'running'; fs.pending = 'disable'; }
+  if (fs.engine === 'both') { fs.engine = 'running'; fs.siPid = 2345; }
+  if (fs.engine === 'standby') { fs.engine = 'running'; fs.siPid = 2345; fs.standby = true; }
   if (fs.engine && fs.engine !== 'running') fs.pid = 0;
   const apps = [
     ['user', 'com.tencent.mm', 10391, '-', 'WeChat', 35, 'RM'], ['user', 'com.quark.clouddrive', 10370, '-', 'Quark', 30, 'RWM'],
@@ -77,7 +81,8 @@
     const ver = 'ENGINE_API=1\nENGINE_VERSION=0.1.0\n';
     if (fs.engine === 'stopped') return `${head}${ver}ENGINE_STATE=stopped\nSERVER_PID=\n${tail}`;
     if (fs.engine === 'refused') return `${head}${ver}ENGINE_STATE=refused\nENGINE_DETAIL=module zygisk-storage-isolation\nSERVER_PID=\n${tail}`;
-    return `${head}${ver}ENGINE_STATE=running\n${engineSummary().join('\n')}\n${fs.pending ? `ENGINE_PENDING=${fs.pending}\n` : ''}${tail}`;
+    const state = fs.standby ? 'ENGINE_STATE=standby\nENGINE_DETAIL=storage-isolation-running' : 'ENGINE_STATE=running';
+    return `${head}${ver}${state}\n${engineSummary().join('\n')}\n${fs.pending ? `ENGINE_PENDING=${fs.pending}\n` : ''}SI_SERVER_PID=${fs.siPid || ''}\n${tail}`;
   }
   function engineRun(c, args) {
     switch (c) {

@@ -9,7 +9,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.nongfsq.isola.R
@@ -22,6 +21,7 @@ import io.github.nongfsq.isola.ui.components.BannerKind
 import io.github.nongfsq.isola.ui.components.IsolaBanner
 import io.github.nongfsq.isola.ui.components.IsolaLayout
 import io.github.nongfsq.isola.ui.components.IsolationSwitch
+import io.github.nongfsq.isola.ui.englishPlural
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
 
 /**
@@ -94,7 +94,7 @@ private fun seesText(note: RowNote.Sees): String {
         when (note.customDirs.size) {
             0 -> null
             1 -> note.customDirs.first()
-            else -> pluralStringResource(R.plurals.note_folders, note.customDirs.size, note.customDirs.size)
+            else -> englishPlural(R.plurals.note_folders, note.customDirs.size, note.customDirs.size)
         }
     val templates = note.templates.joinToString(", ").ifEmpty { null }
     val sees =
@@ -108,7 +108,7 @@ private fun seesText(note: RowNote.Sees): String {
     ) {
         sees
     } else {
-        pluralStringResource(R.plurals.note_exports, note.exports, sees, note.exports)
+        englishPlural(R.plurals.note_exports, note.exports, sees, note.exports)
     }
 }
 
@@ -150,6 +150,12 @@ fun BackendBanner(
             BackendCondition.NOT_RESPONDING -> {
                 Triple(R.string.banner_engine_not_responding_title, R.string.banner_engine_not_responding_sub, details)
             }
+
+            BackendCondition.STANDBY -> {
+                Triple(R.string.banner_engine_standby_title, R.string.banner_engine_standby_sub, details)
+            }
         }
-    IsolaBanner(BannerKind.Caution, stringResource(title), modifier, stringResource(subtitle), action)
+    // Standby is the engine's own, deliberate choice: an Info banner, not a Caution one.
+    val kind = if (condition == BackendCondition.STANDBY) BannerKind.Info else BannerKind.Caution
+    IsolaBanner(kind, stringResource(title), modifier, stringResource(subtitle), action)
 }

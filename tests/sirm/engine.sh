@@ -15,7 +15,8 @@ S
 chmod +x "$STUB/bin/setsid"
 
 # engine_reset <version> <state> [pending]: a rule file plus a fake isolad.
-#   state: running | stopped | refused   (what status/reload/rules answer)
+#   state: running | standby | stopped | refused   (what status/reload/rules answer;
+#   standby is engine P8, stepped aside while Storage Isolation's server runs)
 #   $STUB/isolad.startres: what `start` brings up (running, the default, or refused/stopped)
 engine_reset() {
   reset
@@ -30,7 +31,9 @@ echo "$*" >> "$STUB/isolad.calls"
 ver=$(cat "$STUB/isolad.version")
 state=$(cat "$STUB/isolad.state")
 running() {
-  if [ "$ver" = 0.1.0 ]; then
+  if [ "$state" = standby ]; then
+    echo "engine state=standby reason=storage-isolation-running detail=- pid=4321 started=1 reloaded=1 generation=1 exported=0 pending=-"
+  elif [ "$ver" = 0.1.0 ]; then
     echo "engine state=running reason=- detail=- pid=4321 started=1 reloaded=1 generation=1 exported=0"
   else
     echo "engine state=running reason=- detail=- pid=4321 started=1 reloaded=1 generation=1 exported=0 pending=$(cat "$STUB/isolad.pending" 2>/dev/null || echo -)"
@@ -42,7 +45,7 @@ running() {
 }
 answer() {
   case "$1" in
-    running) running ;;
+    running|standby) running ;;
     refused) echo "error code=refused message=fictional%20module" >&2; exit 6 ;;
     *) echo "error code=not-running message=-" >&2; exit 3 ;;
   esac
@@ -153,6 +156,37 @@ t_restart_010_uses_daemon() {
   ok "0.1.0 stopped: restart starts isolad daemon, as in 2.1"
 }
 
+# Rikka's own server next to the engine: status says so, and stays on the engine
+t_engine_si_also_running() {
+  engine_reset 0.3.1 running
+  echo 777 > "$STUB/server.pid"
+  OUT=$(sirm status)
+  check "si: stays on the engine" has "BACKEND=engine"
+  check "si: engine running" has "ENGINE_STATE=running"
+  check "si: SI_SERVER_PID" has "SI_SERVER_PID=777"
+  check "si: SERVER_PID is the engine's" has "SERVER_PID=4321"
+  ok "engine running while Storage Isolation's server runs: SI_SERVER_PID"
+}
+
+t_engine_si_not_running() {
+  engine_reset 0.3.1 running
+  OUT=$(sirm status)
+  check "no si: empty SI_SERVER_PID" has "SI_SERVER_PID="
+  ok "engine alone: SI_SERVER_PID is empty"
+}
+
+# engine P8: isolad stays up but steps aside
+t_engine_standby() {
+  engine_reset 0.3.1 standby
+  echo 777 > "$STUB/server.pid"
+  OUT=$(sirm status)
+  check "standby: engine path" has "BACKEND=engine"
+  check "standby: state" has "ENGINE_STATE=standby"
+  check "standby: reason" has "ENGINE_DETAIL=storage-isolation-running"
+  check "standby: not running" lacks "^ENGINE_STATE=running"
+  ok "engine standby (P8): ENGINE_STATE=standby with the reason"
+}
+
 t_restart_020_running_no_start() {
   engine_reset 0.2.0 running
   OUT=$(sirm restart)
@@ -174,4 +208,7 @@ engine_cases() {
   t_restart_020_start_timeout
   t_restart_010_uses_daemon
   t_restart_020_running_no_start
+  t_engine_si_also_running
+  t_engine_si_not_running
+  t_engine_standby
 }

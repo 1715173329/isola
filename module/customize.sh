@@ -1,5 +1,5 @@
 # shellcheck shell=sh
-# KernelSU / Magisk module installer hook (sourced by the installer).
+# KernelSU / APatch / Magisk module installer hook (sourced by the installer).
 SI_DIR=/data/adb/storage-isolation
 
 ui_print "- Isola: rules for Storage Isolation"
@@ -28,4 +28,4 @@ if [ -f "$MODPATH/isola.apk" ]; then
     ui_print "! press the module's Action button to install the app."
   fi
 fi
-ui_print "- Open the module's WebUI from the KernelSU manager."
+ui_print "- Open the module's WebUI from your root manager."

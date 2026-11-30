@@ -52,6 +52,8 @@ data class ListUi(
     val enginePending: Boolean = false,
     /** The filter menu's choices (A5, N1). */
     val options: ListOptions = ListOptions(),
+    /** The engine isolates and Storage Isolation's own server runs too: "use one". */
+    val bothRunning: Boolean = false,
 )
 
 sealed interface ListContent {
@@ -229,6 +231,7 @@ class ListViewModel(
             input.query,
             pending,
             input.options,
+            bothRunning = s.live && s.backend?.bothRunning == true,
         )
     }
 }

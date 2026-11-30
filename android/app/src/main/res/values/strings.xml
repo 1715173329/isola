@@ -93,6 +93,12 @@
     <string name="banner_engine_not_responding_sub">Rules may not apply.</string>
     <string name="banner_engine_pending_title">Engine turns off at reboot</string>
     <string name="banner_engine_pending_sub">Isolation applies until then.</string>
+    <!-- The engine isolates and Storage Isolation's own server runs too (owner: "加警告"). -->
+    <string name="banner_both_running_title">Storage Isolation is also running</string>
+    <string name="banner_both_running_sub">Both apply rules when an app starts. Use one.</string>
+    <!-- Engine P8 standby; provisional until the engine centre gives its exact text. -->
+    <string name="banner_engine_standby_title">Isola Engine has stepped aside</string>
+    <string name="banner_engine_standby_sub">Storage Isolation is running and applies the rules.</string>
     <string name="action_reload">Reload</string>
     <string name="action_start">Start</string>
 

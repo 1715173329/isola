@@ -23,6 +23,7 @@ import io.github.nongfsq.isola.data.RulesController
 import io.github.nongfsq.isola.data.RulesPhase
 import io.github.nongfsq.isola.data.RulesState
 import io.github.nongfsq.isola.feature.folders.FolderText
+import io.github.nongfsq.isola.ui.englishResources
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -119,6 +120,9 @@ class AppPageViewModel(
 ) : ViewModel() {
     private val modes = MutableStateFlow<Map<String, ManageMode>>(emptyMap())
     private val live = MutableStateFlow<LiveLine?>(null)
+
+    /** "Photos + 3 folders" counts by English rules in every locale. */
+    private val englishRes by lazy { app.englishResources() }
 
     val ui: StateFlow<AppPageUi> =
         combine(rules.state, packages.apps, modes, live) { s, apps, m, l -> build(s, apps.orEmpty(), m, l) }
@@ -230,7 +234,7 @@ class AppPageViewModel(
             warnings = warnings(installed, permission),
             members = if (members.size > 1) members.map { it.label } else emptyList(),
             live = l.takeIf { on },
-            sees = if (rule != null) FolderText.sees(app.resources, file.templates, rule.mount) else "",
+            sees = if (rule != null) FolderText.sees(englishRes, file.templates, rule.mount) else "",
             exports = file?.let { f -> AccessFile.exports(f, ruleName).map { it.source } }.orEmpty(),
             providers = providers,
             providersSupport = support,

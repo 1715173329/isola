@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -55,6 +54,7 @@ import io.github.nongfsq.isola.ui.components.IsolationSwitch
 import io.github.nongfsq.isola.ui.components.IsolationSwitchSize
 import io.github.nongfsq.isola.ui.components.PillState
 import io.github.nongfsq.isola.ui.components.StatusPill
+import io.github.nongfsq.isola.ui.englishPlural
 import io.github.nongfsq.isola.ui.theme.CodeTextStyle
 import io.github.nongfsq.isola.ui.theme.IsolaMotion
 import io.github.nongfsq.isola.ui.theme.IsolaShapes
@@ -302,7 +302,7 @@ private fun liveText(live: LiveLine?): String? =
         LiveLine.Checking -> stringResource(R.string.live_checking)
         LiveLine.Failed -> stringResource(R.string.live_failed)
         LiveLine.NextStart -> stringResource(R.string.live_next_start)
-        is LiveLine.Active -> pluralStringResource(R.plurals.live_active, live.processes, live.processes)
+        is LiveLine.Active -> englishPlural(R.plurals.live_active, live.processes, live.processes)
         LiveLine.Unisolated -> stringResource(R.string.live_unisolated)
     }
 
@@ -327,7 +327,7 @@ private fun AccessGroup(
                 when (ui.exports.size) {
                     0 -> stringResource(R.string.access_none)
                     1 -> stringResource(R.string.exports_one, ui.exports[0])
-                    else -> pluralStringResource(R.plurals.exports_many, ui.exports.size, ui.exports.size)
+                    else -> englishPlural(R.plurals.exports_many, ui.exports.size, ui.exports.size)
                 }
             AccessRow(FolderIcons.Export, stringResource(R.string.access_exports), exports, actions.onOpenExports)
             val providers =

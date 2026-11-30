@@ -183,7 +183,15 @@ engine_status() {
   echo "ENGINE_VERSION=$EVERSION"
   engine_call status
   case "$ERC" in
-    0) echo "ENGINE_STATE=running"; printf '%s\n' "$EOUT" | engine_summary | pct_ascii ;;
+    0)
+      # the record's own state: running, or (engine P8) standby while Storage Isolation runs
+      st=$(printf '%s\n' "$EOUT" | rec_val engine state)
+      case "$st" in
+        standby) echo "ENGINE_STATE=standby"; echo "ENGINE_DETAIL=$(printf '%s\n' "$EOUT" | rec_val engine reason)" ;;
+        *) echo "ENGINE_STATE=running" ;;
+      esac
+      printf '%s\n' "$EOUT" | engine_summary | pct_ascii
+      ;;
     3) echo "ENGINE_STATE=stopped"; echo "SERVER_PID=" ;;
     6) echo "ENGINE_STATE=refused"; echo "ENGINE_DETAIL=$EMSG"; echo "SERVER_PID=" ;;
     *) echo "ENGINE_STATE=error"; echo "ENGINE_DETAIL=${ECODE:-exit $ERC}${EMSG:+: $EMSG}"; echo "SERVER_PID=" ;;
@@ -255,6 +263,8 @@ cmd_status() {
     echo "CONFIG_EXISTS=$([ -f "$CONFIG" ] && echo 1 || echo 0)"
     echo "CONFIG_SHA=$(sha_of "$CONFIG")"
     engine_status
+    # Rikka's own server next to the engine: both apply rules at app start (WebUI and app warn)
+    echo "SI_SERVER_PID=$(server_pid)"
     echo "SDK=$(getprop ro.build.version.sdk)"
     echo "NOTIFY=$(setting notify 1)"
     echo "WATCH_PID=$(watch_pid)"

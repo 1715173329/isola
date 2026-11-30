@@ -71,8 +71,11 @@ class IsolaSnackbarState {
  */
 val LocalIsolaSnackbar = staticCompositionLocalOf<IsolaSnackbarState?> { null }
 
-/** How long a snackbar stays before accessibility asks for more (addendum B6, F5). */
-const val SNACKBAR_MILLIS: Long = 5_000
+/**
+ * How long a snackbar stays before accessibility asks for more (addendum B6, F5). 10 s since
+ * the Pixel 7 sitting (owner: "延长到约 10 秒"): 5 s was too short to reach Undo.
+ */
+const val SNACKBAR_MILLIS: Long = 10_000
 
 /**
  * Isola's snackbar host (addendum B6, F5): an M3 [Snackbar] that stays 5 s, or longer when

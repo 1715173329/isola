@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +57,7 @@ import io.github.nongfsq.isola.ui.components.LocalIconSource
 import io.github.nongfsq.isola.ui.components.SearchField
 import io.github.nongfsq.isola.ui.components.SkeletonRow
 import io.github.nongfsq.isola.ui.components.groupItem
+import io.github.nongfsq.isola.ui.englishPlural
 import io.github.nongfsq.isola.ui.theme.IsolaMotion
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -189,6 +189,17 @@ private fun LazyListScope.banners(
             )
         }
     }
+    if (ui.bothRunning) {
+        item(key = "banner-both", contentType = "banner") {
+            IsolaBanner(
+                kind = BannerKind.Caution,
+                title = stringResource(R.string.banner_both_running_title),
+                subtitle = stringResource(R.string.banner_both_running_sub),
+                action = actions.onOpenServer?.let { BannerAction(stringResource(R.string.action_details), it) },
+                modifier = Modifier.padding(bottom = IsolaLayout.Tight).animateItem(),
+            )
+        }
+    }
     val backend = ui.backend ?: return
     item(key = "banner-backend", contentType = "banner") {
         BackendBanner(backend, ui.engine, actions, Modifier.padding(bottom = IsolaLayout.Tight).animateItem())
@@ -217,7 +228,7 @@ private fun LazyListScope.rows(
     val search = model.search
     if (search != null) {
         item(key = "label-search", contentType = "label") {
-            GroupLabel(pluralStringResource(R.plurals.search_count, search.size, search.size))
+            GroupLabel(englishPlural(R.plurals.search_count, search.size, search.size))
         }
         if (search.isEmpty()) {
             item(

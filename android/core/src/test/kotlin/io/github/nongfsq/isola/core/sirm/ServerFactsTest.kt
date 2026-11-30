@@ -164,4 +164,35 @@ class ServerFactsTest {
         assertEquals("v0.2.0 · unsupported API 2", unsupported.rows[0].second)
         assertTrue(unsupported.actionBlocked)
     }
+
+    @Test
+    fun `Storage Isolation's server next to the engine, and P8 standby`() {
+        val both =
+            ServerFactsBuilder.engine(
+                engine(BackendCondition.RUNNING, 4242).copy(siServerPid = 900),
+                EngineView(status),
+                goldenFile,
+                null,
+            )
+        assertEquals(ServerFactsBuilder.BOTH_RUNNING_HINT, both.hint)
+        assertFalse(both.actionBlocked)
+        val pendingFirst =
+            ServerFactsBuilder.engine(
+                engine(BackendCondition.RUNNING, 4242, EnginePending.DISABLE).copy(siServerPid = 900),
+                EngineView(status),
+                goldenFile,
+                null,
+            )
+        assertEquals("Engine turns off at reboot.", pendingFirst.hint)
+        val standby =
+            ServerFactsBuilder.engine(
+                engine(BackendCondition.STANDBY, 4242).copy(siServerPid = 900),
+                EngineView(status),
+                goldenFile,
+                null,
+            )
+        assertEquals(ServerFactsBuilder.STANDBY_HINT, standby.hint)
+        assertEquals("v0.2.0 · standing by", standby.rows[0].second)
+        assertTrue(standby.actionBlocked)
+    }
 }

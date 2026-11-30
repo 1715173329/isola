@@ -118,7 +118,10 @@ public data class BackendProbe(
     val engineStatus: ExecOutput? = null,
     /** `isolad version`; only asked for when `status` gave no complete reply. */
     val engineVersion: ExecOutput? = null,
-    /** Rikka's server and daemon; only looked up when the engine is not the backend. */
+    /**
+     * Rikka's server: looked up on both backends, so the engine path can warn when it runs too.
+     * The daemon and the version file are only looked up when the engine is not the backend.
+     */
     val serverPid: Int? = null,
     /** The server's `.server_version` file. */
     val serverVersion: String? = null,

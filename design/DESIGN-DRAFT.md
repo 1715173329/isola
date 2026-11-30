@@ -85,7 +85,7 @@ Space is left for 2.x rows without a redesign. Each joins the Access group on S2
 - **Equal widths.** Tags (Real, Private, Mixed) have one fixed width. Paired actions (Cancel and Save) are equal-width buttons.
 - **Frozen order.** A row you just changed stays where it is. The list re-sorts when you go back to it or clear the search. Search results are one flat list with a live count.
 - **Status pill.** Hidden when all is well; there is no idle "Running" label. It appears only while something needs attention: *Loading*, *Applying*, *Applied* (briefly), *Stopped* or *Not applied*. On the list it takes the server icon's place.
-- **Feedback.** Every change shows a snackbar with **Undo** for 5 s. The pill shows *Applying*, then *Applied*, then hides. If the apply fails, the pill turns red with *Not applied*, and the snackbar says why and offers **Retry**. Your edits are kept.
+- **Feedback.** Every change shows a snackbar with **Undo** for 10 s (the native app; 2.1's WebUI keeps its 4 s toast). The pill shows *Applying*, then *Applied*, then hides. If the apply fails, the pill turns red with *Not applied*, and the snackbar says why and offers **Retry**. Your edits are kept.
 
 ## States
 
@@ -150,9 +150,11 @@ The motion is short and never blocks the next tap. It is turned off under reduce
 When Isola Engine is installed, the backend is the engine's daemon `isolad`, not Storage Isolation's server. The screens stay the same; S7 and the stopped state change:
 
 - **S7 is titled "Engine".** Its rows are *Engine* (`v0.1.0 · PID 658`, *not running*, *refused* or *unsupported API n*), *Host* (`Magisk · built-in Zygisk`) and *Rules* ("2/3 loaded · 1 not installed", meaning active out of enabled rules). The button is **Reload rules**, or **Start engine** when isolad is down. Protections read "Isolated at launch · Remount repair · Locked until unlock".
-- **One amber hint line** when needed: Storage Isolation is still active (refused), no Zygisk, or Magisk's DenyList is on.
+- **One amber hint line** when needed: Storage Isolation is still active (refused), Storage Isolation's own server is also running, the engine has stepped aside (standby), no Zygisk, or Magisk's DenyList is on.
 - **Stopped:** "Engine stopped · Isolation applies. Exports are paused." with **Start**. The engine isolates at app start without isolad, so changes still restart the affected apps.
 - **Refused / unsupported:** "Engine refused to start · Storage Isolation is still active." or "Engine version not supported · Update Isola.", each with **Details**, which opens S7.
+- **Both running** (owner, 2026-11-30: "加警告"): the engine isolates and Storage Isolation's own server runs too. S1 shows "Storage Isolation is also running · Both apply rules when an app starts. Use one." with **Details**; S7's hint says the same. Isola stops neither.
+- **Standby** (engine P8): isolad stays up but steps aside while Storage Isolation's server runs. S1 shows an info banner, "Isola Engine has stepped aside · Storage Isolation is running and applies the rules.", with **Details**; S7 reads *standing by* and its button is disabled. The wording is provisional until the engine's own text is fixed.
 - **Applied** needs every enabled rule to be active. A rule for an app that isn't installed is fine. A rule the engine can't apply (another user, DenyList, shadowed, invalid) turns the pill red with the reason.
 
 ## Acceptance for the build

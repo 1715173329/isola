@@ -126,6 +126,7 @@ public object DiagnosticsReport {
             val pending = b.pending?.let { " · turns off at reboot (pending=${it.wire})" }.orEmpty()
             appendLine("Engine: $version · $pid$pending")
             b.detail?.let { appendLine("Detail: $it") }
+            b.siServerPid?.let { appendLine("Storage Isolation server: also running, PID $it") }
         } else {
             appendLine("Server: $version · $pid · daemon ${f.daemonPid?.let { "PID $it" } ?: "not running"}")
             appendLine("Zygisk module: ${f.zygiskModule ?: "not installed"}")
@@ -167,5 +168,6 @@ public object DiagnosticsReport {
             BackendCondition.REFUSED -> "refused"
             BackendCondition.UNSUPPORTED -> "unsupported"
             BackendCondition.NOT_RESPONDING -> "not responding"
+            BackendCondition.STANDBY -> "standby"
         }
 }

@@ -57,6 +57,13 @@ public object ServerFactsBuilder {
     private const val SI_PROTECTIONS = "Early start · Remount block · Preemption"
     private const val ENGINE_PROTECTIONS = "Isolated at launch · Remount repair · Locked until unlock"
 
+    /** The engine isolates and Storage Isolation's own server runs too (owner: "加警告"). */
+    public const val BOTH_RUNNING_HINT: String =
+        "Storage Isolation is also running. Both apply rules when an app starts; use one."
+
+    /** Engine P8 standby. Provisional until the engine centre gives its exact text. */
+    public const val STANDBY_HINT: String = "Isola Engine has stepped aside: Storage Isolation is running."
+
     private val ROOTS = mapOf("magisk" to "Magisk", "kernelsu" to "KernelSU", "apatch" to "APatch")
     private val ZYGISKS =
         mapOf(
@@ -130,7 +137,8 @@ public object ServerFactsBuilder {
             rows = rows,
             hint = failure ?: engineHint(backend, host?.zygisk, host?.denylist),
             action = if (backend.pid != null) ServerAction.RELOAD_RULES else ServerAction.START_ENGINE,
-            actionBlocked = backend.condition == BackendCondition.UNSUPPORTED,
+            actionBlocked =
+                backend.condition == BackendCondition.UNSUPPORTED || backend.condition == BackendCondition.STANDBY,
             protections = ENGINE_PROTECTIONS,
         )
     }
@@ -162,6 +170,7 @@ public object ServerFactsBuilder {
             BackendCondition.REFUSED -> "refused"
             BackendCondition.UNSUPPORTED -> "unsupported" + (api?.let { " API $it" } ?: "")
             BackendCondition.NOT_RESPONDING -> "not responding"
+            BackendCondition.STANDBY -> "standing by"
         }
 
     private fun engineHint(
@@ -172,6 +181,14 @@ public object ServerFactsBuilder {
         when {
             backend.pending != null -> {
                 "Engine turns off at reboot."
+            }
+
+            backend.bothRunning -> {
+                BOTH_RUNNING_HINT
+            }
+
+            backend.condition == BackendCondition.STANDBY -> {
+                STANDBY_HINT
             }
 
             backend.condition == BackendCondition.REFUSED -> {

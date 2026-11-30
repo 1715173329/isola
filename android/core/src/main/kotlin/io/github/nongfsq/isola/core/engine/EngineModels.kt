@@ -19,6 +19,12 @@ public enum class EngineState(
     RUNNING("running"),
     STOPPED("stopped"),
     REFUSED("refused"),
+
+    /**
+     * Engine P8: isolad runs but stands aside because Storage Isolation's own server is up
+     * (`reason=storage-isolation-running`), so SI applies the rules.
+     */
+    STANDBY("standby"),
     UNKNOWN(""),
 }
 

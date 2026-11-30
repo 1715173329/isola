@@ -146,6 +146,9 @@ internal class RootOps(
             blob.serverPid = pids[SERVER] ?: 0
             blob.daemonPid = pids[DAEMON] ?: 0
             blob.serverVersion = readText(File(paths.siDir, ".server_version"))
+        } else {
+            // Rikka's server next to the engine: both apply rules at app start, so S1 and S7 warn.
+            blob.serverPid = ProcScan.pids(setOf(SERVER), paths.proc)[SERVER] ?: 0
         }
         blob.micros = (System.nanoTime() - started) / NANOS_PER_MICRO
         return blob

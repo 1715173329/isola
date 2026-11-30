@@ -35,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,6 +55,7 @@ import io.github.nongfsq.isola.ui.components.IsolaBanner
 import io.github.nongfsq.isola.ui.components.IsolaLayout
 import io.github.nongfsq.isola.ui.components.LocalIsolaSnackbar
 import io.github.nongfsq.isola.ui.components.SnackbarMessage
+import io.github.nongfsq.isola.ui.englishPlural
 import io.github.nongfsq.isola.ui.theme.IsolaMotion
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
 
@@ -196,7 +196,7 @@ private fun ConflictsBanner(
     val first = ui.conflicts.first()
     IsolaBanner(
         kind = BannerKind.Caution,
-        title = pluralStringResource(R.plurals.conflict_title, ui.conflicts.size, ui.conflicts.size),
+        title = englishPlural(R.plurals.conflict_title, ui.conflicts.size, ui.conflicts.size),
         subtitle = FolderText.conflict(res, first),
         action = if (ui.canTidy) BannerAction(stringResource(R.string.action_fix), onTidy) else null,
     )
@@ -295,7 +295,7 @@ private fun PreviewTab(
             val hidden = p.preview.hidden
             if (hidden.isNotEmpty()) {
                 Column {
-                    GroupLabel(pluralStringResource(R.plurals.preview_hidden, hidden.size, hidden.size))
+                    GroupLabel(englishPlural(R.plurals.preview_hidden, hidden.size, hidden.size))
                     Text(
                         hidden.joinToString(stringResource(R.string.list_join)),
                         style = MaterialTheme.typography.bodyMedium,

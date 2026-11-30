@@ -30,6 +30,7 @@ import io.github.nongfsq.isola.feature.app.IconWell
 import io.github.nongfsq.isola.ui.components.GroupCard
 import io.github.nongfsq.isola.ui.components.IsolaIcons
 import io.github.nongfsq.isola.ui.components.IsolaLayout
+import io.github.nongfsq.isola.ui.englishResources
 import io.github.nongfsq.isola.ui.theme.CodeTextStyle
 import io.github.nongfsq.isola.ui.theme.IsolaShapes
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
@@ -44,7 +45,7 @@ internal fun FolderRow(
     onToggle: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    val res = LocalResources.current
+    val res = englishResources()
     val colors = MaterialTheme.colorScheme
     val isola = IsolaTheme.colors
     val reason = FolderText.reason(res, row.path, row.state)
