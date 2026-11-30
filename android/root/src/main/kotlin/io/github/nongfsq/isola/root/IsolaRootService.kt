@@ -114,6 +114,9 @@ internal class RootOps(
     private val engineClient = EngineClient(paths.isolad.path, socket)
     private val dirs = DirLister(paths.media)
 
+    /** Rikka's server on the engine path: looked up on every read, so not a scan each time. */
+    private val serverBesideEngine = ProcessWatch(SERVER, paths.proc)
+
     /** One write or reload at a time in this process (ADR-0002 decision 4). */
     private val writeLock = Any()
 
@@ -148,7 +151,8 @@ internal class RootOps(
             blob.serverVersion = readText(File(paths.siDir, ".server_version"))
         } else {
             // Rikka's server next to the engine: both apply rules at app start, so S1 and S7 warn.
-            blob.serverPid = ProcScan.pids(setOf(SERVER), paths.proc)[SERVER] ?: 0
+            // A server that starts shows up within ProcessWatch's interval (10 s).
+            blob.serverPid = serverBesideEngine.pid()
         }
         blob.micros = (System.nanoTime() - started) / NANOS_PER_MICRO
         return blob
