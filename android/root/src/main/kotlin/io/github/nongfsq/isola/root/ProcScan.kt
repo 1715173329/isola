@@ -74,14 +74,16 @@ internal class ProcessWatch(
     @Synchronized
     fun pid(): Int {
         val names = setOf(name)
-        if (pid > 0 && ProcScan.nameOf(pid, names, proc) != null) return pid
-        val now = clock()
-        val last = scannedAt
-        if (pid == 0 && last != null && now - last < intervalNanos) return 0
-        pid = ProcScan.pids(names, proc)[name] ?: 0
-        scannedAt = now
+        val stillRunning = pid > 0 && ProcScan.nameOf(pid, names, proc) != null
+        if (!stillRunning && (pid > 0 || dueForScan())) {
+            pid = ProcScan.pids(names, proc)[name] ?: 0
+            scannedAt = clock()
+        }
         return pid
     }
+
+    /** No pid: scan when it never scanned, or the last scan is [intervalNanos] old. */
+    private fun dueForScan(): Boolean = scannedAt?.let { clock() - it >= intervalNanos } ?: true
 
     companion object {
         const val DEFAULT_INTERVAL_NANOS: Long = 10_000_000_000L
