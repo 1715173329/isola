@@ -11,6 +11,7 @@ Not in scope: the 3.0 app, WebUI features, Isola Engine, the test-workflow redes
 | SH1 | Port the prototype into `shim/`, with tests | worker `shim-port` | as below; `check.sh` passes |
 | SH2 | Packaging into Isola's module | worker `shim-port` | as below; `check.sh` passes |
 | SH3 | AVD check on emulator-5556 | control centre | install, idle reason, no crash, WebUI and watcher unaffected, uninstall clean |
+| SH3b | Security review of the merged shim: a gate before SH4 (owner, "两件都做") | a reviewer that didn't write the shim, run by the control centre | the report is in `docs/evidence/`; important findings are fixed and re-checked; the coordinator has a one-line verdict |
 | SH4 | One Pixel 7 sitting, batched | control centre | K1–K7 at runtime; the phone restored exactly |
 | SH5 | Docs | control centre | README, CHANGELOG, project profile, and the roadmap section say what Isola is now |
 | SH6 | Release | control centre | the Pixel 11 Pro pull test passes; push, tag and GitHub release, each with the owner's OK |
@@ -75,6 +76,25 @@ emulator-5556 runs SDK 36 with no SI, so it proves only the safe side:
 
 Script: `docs/evidence/shim/avd.sh`, unattended, modelled on `perf/root-timing.sh`.
 
+## SH3b: security review (gate before SH4)
+**Scope:** the shim's C library, its dex, and the module scripts that touch it (`customize.sh`, `service.sh`, `uninstall.sh`, the `shim/` state). The review runs on the diff merged from `shim-port`.
+
+**Reviewer:** not the shim's author. Run `/security-review` and `frank-code-review` at high effort in a fresh subagent or session. Give it the code, not our conclusions.
+
+**Focus:**
+- **The uid-0 caller check:** where the calling uid comes from, and whether a caller can spoof it or reach the shim through a path where the check is skipped.
+- **Parcel bounds:** malformed, truncated or oversized request and reply data; integer overflow in counts, offsets and chunk sizes; the callback binder's paging.
+- **The JNI table swap:** tagged pointers, races with other writers of the same slot (SI's module), re-entry, and what happens when the table moves.
+- **The crash breaker:** can another app trip it (a denial of service on the shim) or bypass it (keep a crashing shim armed)?
+- **The state folder:** owner, mode and label of `/data/adb/storage_isolation_rule_manager/shim/` and its files; symlink and race safety in the scripts that write there.
+- **Reachability:** can any non-root caller reach the shim to get data out of system_server or crash it?
+
+**Done when:**
+- the report is at `docs/evidence/shim-security-review-<date>.md`;
+- every finding rated important is fixed, with a test where one fits;
+- the reviewer has re-checked the fixes;
+- `check.sh` passes.
+
 ## SH4: one Pixel 7 sitting
 Standing exception, one batched sitting per release. The owner unlocks once and flips one batched set of switches.
 1. Run the preflight; back up the real rule file and SI's folder at rest.
@@ -94,6 +114,6 @@ Standing exception, one batched sitting per release. The owner unlocks once and 
 2. **Then, each with the owner's OK:** push main, tag `v2.2.0`, and publish the GitHub release with the zip.
 
 ## Order
-SH0 → SH1 and SH2 (one worker, one branch) → SH3 → SH4 → SH5 → SH6.
+SH0 → SH1 and SH2 (one worker, one branch) → SH3 → SH3b (security gate) → SH4 → SH5 → SH6.
 
 All owner choices are made, so SH4 needs only the owner's two unlocks.
