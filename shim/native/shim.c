@@ -115,10 +115,10 @@ static int to_jvalues(JNIEnv *env, jobject obj, jmethodID mid, va_list args, jva
   if (count > MAX_ARGS) goto out;
   va_list c;
   va_copy(c, args);
-  for (jsize i = 0; i < count; i++) {
+  for (jsize i = 0; i < count && !(*env)->ExceptionCheck(env); i++) {
     jobject t = (*env)->GetObjectArrayElement(env, ps, i);
     char kind = 'L';
-    for (size_t k = 0; k < sizeof prims / sizeof *prims && kind == 'L'; k++) {
+    for (size_t k = 0; k < sizeof prims / sizeof *prims && kind == 'L' && !(*env)->ExceptionCheck(env); k++) {
       jclass box = (*env)->FindClass(env, prims[k].box);
       jfieldID f = box ? (*env)->GetStaticFieldID(env, box, "TYPE", "Ljava/lang/Class;") : NULL;
       jobject prim = f ? (*env)->GetStaticObjectField(env, box, f) : NULL;

@@ -67,3 +67,42 @@ The SH3 run on emulator-5556 also found that `breaker.log` was created **0666** 
 - a companion whose writes fail;
 - oneway calls;
 - the callback's errors and its caller check.
+
+## Fixes (`37a8df0`, then `shim-sh3` tip)
+S1–S3, S5–S10 and S12–S14 are changed; S4 is accepted in ADR-0004; S11 needs nothing.
+- **Host tests added:**
+  - a hook-chain simulation through the real guard (orders A, B, C and a nested receiver);
+  - companion cases where the state can't be saved;
+  - the state files' modes;
+  - the pager after the last slice;
+  - the "idle no-state" description;
+  - the atomic `module.prop` rewrite.
+- **After the re-check**, two small follow-ups:
+  - The companion deletes a stray `armed` when saving fails.
+  - `to_jvalues` stops making JNI calls once an exception is pending.
+- `check.sh` passes, including the NDK build with `-Werror`.
+
+## Re-check (37a8df0)
+**Verdict: both important findings are closed.** S1 (the re-entry recursion) and S2 (the breaker failing open) are fixed. The fixes add no new crash or recursion path. What remains is minor or goes on the Pixel 7 checklist.
+
+| ID | Status | Notes |
+|---|---|---|
+| S1 | fixed | The guard keys on (receiver, method) and runs before the filter. `bottom()` calls the private `execTransact` non-virtually through another slot, so it can't come back into the hook. `to_jvalues` uses a local frame, caps the count at 16 and gets the promotions right, and it can't recurse. **Minor:** a real nested call on the same global ref and method on the same thread skips the hooks below it; the call itself is still made correctly. The reflection cost applies only while the chain loops. |
+| S2 | fixed | The shim arms only with a real, owned folder, a boot id, and `armed` and `last_boot` written and synced. Otherwise it fails closed. The stray-`armed` residual was fixed after the re-check. |
+| S3 | partly fixed | The CAS ends lost updates, and the watchdog stops after two takeovers. The window for a page-protection race remains, but only for about three writes in all, which is acceptable. |
+| S5 | fixed | The callback checks uid 0, catches `Throwable` and resets the reply. The pager lets go of the list after the last slice. **Residual, functional only:** a client that stops paging part-way keeps the list alive until it drops the binder. |
+| S6 | fixed | Oneway calls pass through. |
+| S7 | fixed | Temp file, `chmod`, then `mv`; nothing is written when the text is unchanged. |
+| S8 | fixed | `O_NOFOLLOW` and `fsync` on writes. Reads still follow symlinks, which is acceptable in a root-only folder. |
+| S9 | fixed; check in SH4 | The exemption list is narrowed. It still replaces the whole list for the process. A retry might miss `getList`'s class, which fails closed. |
+| S10 | fixed | A negative `userId` passes through. |
+| S11 | accepted | Info only. |
+| S12 | fixed | Every lookup is checked. |
+| S13 | partly fixed | `g_table` is removed. The `%p` log line stays; it's harmless. |
+| S14 | fixed | `umask 077`. `breaker.log` is 0600. |
+| S4 | accepted | Documented in ADR-0004. |
+
+**For the Pixel 7 sitting (SH4)**, nothing on the host tests these:
+- **logcat (`IsolaShim`):** `answered action 7`, no `init failed`, and `loops=0` in the watchdog's final line;
+- **state files:** 0600;
+- **the Java changes for S5, S6 and S10:** exercised by SI's real list.

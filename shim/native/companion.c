@@ -102,7 +102,12 @@ enum shim_verdict shim_companion_run(const char *root, int sdk) {
     snprintf(last, sizeof last, "%s\n", boot);
     bool saved = dir_ok && boot[0] != 0 && write_file(root, STATEDIR "/armed", "") &&
                  write_file(root, STATEDIR "/last_boot", last) && sync_dir(root);
-    if (!saved) v = SHIM_IDLE_NO_STATE;
+    if (!saved) {
+      // A stray `armed` would trip the breaker for nothing on the next start.
+      char b[512];
+      unlink(path(root, STATEDIR "/armed", b, sizeof b));
+      v = SHIM_IDLE_NO_STATE;
+    }
   }
   shim_status_line(v, sdk, line, sizeof line);
   snprintf(status, sizeof status, "%s %s\n", boot[0] != 0 ? boot : "-", line);
