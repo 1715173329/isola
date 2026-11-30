@@ -30,10 +30,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** An A6 warning on S2: one banner each, above the isolation card. */
 enum class PageWarning {
@@ -110,6 +113,7 @@ data class AppPageUi(
  * the rule's apps (`manageStorageOps`) and, once wired, the mount check. Edits go through
  * [RulesController].
  */
+@Suppress("LongParameterList") // The shared objects, the page's app, and its two optional hooks.
 class AppPageViewModel(
     private val app: Application,
     private val rules: RulesController,
@@ -117,6 +121,8 @@ class AppPageViewModel(
     private val root: RootGateway,
     private val pkg: String,
     private val mounts: MountCheck? = null,
+    /** A new-app notification's **Isolate** for this page (F4): true once, when there is one. */
+    private val isolateOnOpen: () -> Boolean = { false },
 ) : ViewModel() {
     private val modes = MutableStateFlow<Map<String, ManageMode>>(emptyMap())
     private val live = MutableStateFlow<LiveLine?>(null)
@@ -144,6 +150,22 @@ class AppPageViewModel(
             .filter { (on, applied) -> on && (applied || live.value == null) }
             .onEach { checkMounts() }
             .launchIn(viewModelScope)
+        isolateWhenLive()
+    }
+
+    /**
+     * **Isolate** from the notification: once the live file shows and PackageManager knows the
+     * app (a missing app's switch would remove its rule), the switch goes on as if tapped, with
+     * its snackbar and Undo. An app that is already isolated stays as it is.
+     */
+    private fun isolateWhenLive() {
+        viewModelScope.launch {
+            val u =
+                withTimeoutOrNull(ISOLATE_WAIT_MILLIS) {
+                    ui.first { it.installed && rules.state.value.phase == RulesPhase.Live }
+                }
+            if (isolateOnOpen() && u != null && !u.isolated) onToggle(true)
+        }
     }
 
     private suspend fun loadModes(members: List<String>) {
@@ -274,3 +296,6 @@ private fun warnings(
         if (permission == StorageKind.NONE) add(PageWarning.NO_PERMISSION)
         if (installed?.critical == true) add(PageWarning.CORE_SYSTEM_APP)
     }
+
+/** How long a notification's **Isolate** waits for the live file and the app list. */
+private const val ISOLATE_WAIT_MILLIS = 30_000L

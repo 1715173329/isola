@@ -59,7 +59,7 @@ pass on the AVD.
 ### NA4. Platform and packaging: two sessions ∥
 | ID | Session | Includes |
 |---|---|---|
-| NA4.a | Notifications (F4) | `NewAppReceiver` and its Isolate action; the module watcher sends an explicit broadcast, with the shell notification as fallback |
+| NA4.a | Notifications (F4) | `NewAppReceiver` and its Isolate action; the module watcher sends an explicit broadcast, with the shell notification as fallback. **Built** 2026-11-30 on `na4a-notify`: the receiver answers `result=1` when it posted; **Isolate** acts on S2 with Undo; `setNotify` runs the module's script while the module is active |
 | NA4.b | Packaging (ADR-0003) | `build.sh` builds the APK into the module zip; `customize.sh` `pm install -r` with `action.sh` fallback; Gradle reads the version from `module.prop`; 3.0.0 / 300; the release keystore |
 Gate: **the owner creates and holds the release keystore** outside git, with an offline
 backup.

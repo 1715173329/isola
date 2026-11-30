@@ -709,8 +709,23 @@ manager_pkg() {
   return 1
 }
 
-# Post "New app" for one package. Tapping it opens this module's WebUI.
+# The native app (3.0) posts the notification itself, with an Isolate action
+# (ADR-0001 "New-app notifications"). Its receiver answers result=1 when it posted;
+# it answers 0 when it may not notify, and an older or missing app doesn't answer.
+APP_PKG=io.github.nongfsq.isola
+APP_RECEIVER=$APP_PKG/.NewAppReceiver
+NEW_APP_ACTION=$APP_PKG.action.NEW_APP
+
+app_notify() {
+  pm path "$APP_PKG" >/dev/null 2>&1 || return 1
+  am broadcast --user 0 -a "$NEW_APP_ACTION" -n "$APP_RECEIVER" --include-stopped-packages \
+    --es package "$1" 2>/dev/null | grep -qE 'completed: result=1($|[^0-9])'
+}
+
+# Post "New app" for one package: through the app when it answers, otherwise as the
+# shell, where tapping it opens this module's WebUI.
 notify_new() {
+  app_notify "$1" && return 0
   tag="isola-new-$1"
   title="New app: $1"
   text="Open Isola to choose whether to isolate it."
@@ -836,6 +851,7 @@ case "$cmd" in
   restore) cmd_restore "$1" "$2" ;;
   watch) cmd_watch ;;
   watch-start) start_watch; echo "WATCH_PID=$(watch_pid)" ;;
+  scan-new) ensure_dirs; scan_new ;;
   notify) cmd_notify "$1" ;;
   new-apps) cmd_new_apps ;;
   new-apps-clear) cmd_new_apps_clear "$@" ;;

@@ -605,6 +605,9 @@ dependency with its name and its licence text, in `bodySmall`.
 - **Splash:** the SplashScreen API, with the mark on the `page` colour. It ends on the
   first frame with no exit animation (the cached snapshot is ready).
 - **New-app notification** [F4] (NA4.a): title "New app: <name>", one action, **Isolate**.
+  Channel "New apps". Tapping it opens S2 for the app; **Isolate** opens S2 and turns its
+  switch on once the live file shows, with the usual snackbar and **Undo**. The module's
+  watcher asks the app first; when Isola may not notify, the shell posts 2.x's notification.
 
 ## H. State matrix
 

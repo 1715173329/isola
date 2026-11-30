@@ -48,6 +48,9 @@ class AppContainer(
     val icons = IconLoader(app.packageManager, app.cacheDir, packages)
     private val snapshots = SnapshotStore(app.filesDir)
 
+    /** The page a new-app notification asked for (F4). */
+    val requests = OpenRequests()
+
     /** Completes when the snapshot (if any) is showing; the splash screen waits for it. */
     val primed = CompletableDeferred<Unit>()
 

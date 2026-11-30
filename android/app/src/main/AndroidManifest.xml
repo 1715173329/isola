@@ -31,6 +31,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- F4: the module's watcher sends it as root (am broadcast -n); nothing else may. -->
+        <receiver
+            android:name=".NewAppReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

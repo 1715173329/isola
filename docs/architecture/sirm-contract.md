@@ -168,6 +168,7 @@ exits, whatever the outcome. So it never touches a WebUI stage that is in progre
 | `notify on\|off` | `NOTIFY=0\|1`, `WATCH_PID` | `settings`; `on` starts the watcher and clears `known-apps` |
 | `watch-start` | `WATCH_PID` | starts the watcher when `notify` is on |
 | `watch` | Internal. It is the watcher loop, started by `watch-start` and `service.sh`, and it runs until `notify` is off | `watch.pid`, `known-apps`, `new-apps`; it posts notifications |
+| `scan-new` | Internal: one pass of the watcher's scan, for the host tests. A new app without a rule goes to `new-apps` and is announced: first as an explicit broadcast to the native app (`am broadcast -a io.github.nongfsq.isola.action.NEW_APP -n io.github.nongfsq.isola/.NewAppReceiver --include-stopped-packages --es package <pkg>`, which answers `result=1` when it posted, NA4.a); otherwise, with `result=0` or no app, the shell's notification as in 2.x | `known-apps`, `new-apps` |
 | `new-apps-clear [pkg…]` | `OK=1` | `new-apps` |
 
 ## 6. Stability

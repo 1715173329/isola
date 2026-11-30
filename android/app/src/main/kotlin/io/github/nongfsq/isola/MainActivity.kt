@@ -1,5 +1,6 @@
 package io.github.nongfsq.isola
 
+import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -7,12 +8,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import io.github.nongfsq.isola.data.OpenRequest
 import io.github.nongfsq.isola.ui.IsolaApp
 import io.github.nongfsq.isola.ui.theme.IsolaTheme
 
 /**
  * The single activity (ADR-0001). The splash screen stays until the cached snapshot is
  * showing, so the first frame has content (addendum B11, G10); the live read follows.
+ * A new-app notification opens it with an [OpenRequest] (F4).
  */
 class MainActivity : ComponentActivity() {
     private val reducedMotion = mutableStateOf(false)
@@ -24,6 +27,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         reducedMotion.value = readReducedMotion()
+        // A recreated activity (rotation) already handled its intent.
+        if (savedInstanceState == null) handle(intent)
         setContent {
             IsolaTheme(reducedMotion = reducedMotion.value) { IsolaApp(container) }
         }
@@ -35,6 +40,17 @@ class MainActivity : ComponentActivity() {
         reducedMotion.value = readReducedMotion()
         if (resumedOnce) (application as IsolaApplication).container.onForeground()
         resumedOnce = true
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        val request = OpenRequest.from(intent) ?: return
+        NewAppNotifier.cancel(this, request.pkg)
+        (application as IsolaApplication).container.requests.open(request)
     }
 
     private fun readReducedMotion(): Boolean =

@@ -7,11 +7,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -47,6 +50,13 @@ fun IsolaNavHost(
     val slide = with(LocalDensity.current) { 16.dp.roundToPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val motion = ScreenMotion(reduced, if (rtl) -slide else slide)
+    // A new-app notification's page (F4): open it over the list.
+    val request by container.requests.state.collectAsStateWithLifecycle()
+    LaunchedEffect(request) {
+        val r = request?.takeIf { !it.opened } ?: return@LaunchedEffect
+        nav.navigate(Routes.app(r.pkg)) { launchSingleTop = true }
+        container.requests.opened(r)
+    }
     NavHost(
         navController = nav,
         startDestination = Routes.LIST,

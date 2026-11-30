@@ -92,7 +92,15 @@ class RootOpsTest {
         RootOps(scriptPath, paths, socket, SirmRuleWriter(scriptPath, sh = "/bin/sh"), sh = "/bin/sh")
     }
 
-    private fun settings() = SettingsOps({ script.path }, sh = "/bin/sh")
+    private val moduleDir = File(dir, "modules/storage_isolation_rule_manager")
+
+    private fun settings() = SettingsOps({ script.path }, sh = "/bin/sh", moduleDir = moduleDir)
+
+    /** The module's own sirm.sh: logs `module <args>`. */
+    private fun installModuleScript() {
+        File(moduleDir, "bin").mkdirs()
+        File(moduleDir, "bin/sirm.sh").writeText("echo \"module ${'$'}*\" >> \"${log.path}\"\n")
+    }
 
     private fun calls(): String = if (log.exists()) log.readText() else ""
 
@@ -162,6 +170,23 @@ class RootOpsTest {
         settings().setNotify(true)
         settings().setNotify(false)
         assertEquals("sirm notify on\nsirm notify off\n", calls())
+    }
+
+    @Test
+    fun `setNotify runs the module's own script while the module is active`() {
+        installModuleScript()
+        settings().setNotify(true)
+        File(moduleDir, "disable").writeText("")
+        settings().setNotify(true)
+        File(moduleDir, "disable").delete()
+        File(moduleDir, "remove").writeText("")
+        settings().setNotify(false)
+        settings().forceStop(listOf("com.example.chat"))
+        assertEquals(
+            "module notify on\nsirm notify on\nsirm notify off\nsirm force-stop com.example.chat\n",
+            calls(),
+            "a turned-off module, and every other call, use the bundled copy",
+        )
     }
 
     @Test

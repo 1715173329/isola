@@ -247,4 +247,8 @@
         <item quantity="one">Hidden · %1$d real folder</item>
         <item quantity="other">Hidden · %1$d real folders</item>
     </plurals>
+    <!-- New-app notification (F4, addendum G10) -->
+    <string name="new_app_channel">New apps</string>
+    <string name="new_app_title">New app: %1$s</string>
+    <string name="new_app_isolate">Isolate</string>
 </resources>

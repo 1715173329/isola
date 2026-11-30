@@ -82,6 +82,7 @@ fun AppPageScreen(
                             container.root,
                             pkg,
                             mounts,
+                            isolateOnOpen = { container.requests.takeIsolate(pkg) },
                         )
                     }
                 },
