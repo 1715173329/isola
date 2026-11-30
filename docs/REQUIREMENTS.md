@@ -258,6 +258,25 @@ beyond the strings and change how we design.
   at least as much, and also show the **effective result** (everything the
   app will see) in one place.
 
+## 4c. Android 17 shim (next release, ADR-0004)
+
+Owner, 2026-11-30: "做垫片，停其余". The next release makes Storage Isolation's own app work on
+Android 17. Its features (A–J above) come from SI's app again. Isola's WebUI stays as a frozen
+second editor.
+
+| ID | Need | Acceptance |
+|---|---|---|
+| K1 | SI's app lists the installed apps on Android 17 | With SI's module on, SI's list and home count fill on the Pixel 7. Check: runtime |
+| K2 | Isolating an app from SI's app works | One fictional app isolated from SI's app; the probe's `mountinfo` shows the redirect. Check: runtime |
+| K3 | It never breaks the phone | Any error passes the transaction through. Two system_server starts in one boot, or an unsettled boot, turn the shim off and nothing else. A full reboot shows no system_server crash. Check: host tests plus runtime |
+| K4 | It touches nothing else | Only `activity` `0x5F5F5352`, action 7, from uid 0 is answered; every other code and action passes through. It loads in system_server only. Check: host tests |
+| K5 | It stays out of the way | Idle below SDK 37, without SI's app, or when SI no longer asks. Each answer under 100 ms on the Pixel 7. Check: runtime |
+| K6 | Install and removal are plain | The installer warns (never aborts) on: no arm64, no Zygisk, no SI app, SDK below 37. It never changes `/data/adb/modules`'s permissions. Removing the module removes the shim at the next reboot and leaves the rule file, backups and settings. Check: AVD plus runtime |
+| K7 | The user can tell what it's doing | The module description reads active, idle (with the reason), or off by the breaker. Check: runtime |
+
+Out of scope for this release: the 3.0 app (not shipped), new WebUI features, Isola Engine,
+option A (SI's module off), and other ABIs.
+
 ## 5. Release cut
 
 - **2.0 (open-source release)** covers all P1 features:
@@ -270,6 +289,7 @@ beyond the strings and change how we design.
 - **2.x** covers all P2 features: multi-user, templates, storage location, file
   history, sharing between apps, global enhanced-mode settings and logs.
 - **Later**: P3 features.
+- **Next release (2.2.0 proposed): the Android 17 shim**, K1–K7 (section 4c). No APK in the zip.
 
 ## 6. Acceptance per feature group
 

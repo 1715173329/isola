@@ -1,0 +1,95 @@
+# Plan: the Android 17 shim release (ADR-0004)
+
+Owner, 2026-11-30: "做垫片，停其余". The scope is fixed: requirements K1–K7 (`docs/REQUIREMENTS.md` §4c). The control centre owns the plan. One worker does the code.
+
+Not in scope: the 3.0 app, WebUI features, Isola Engine, the test-workflow redesign, option A.
+
+## Tasks
+| ID | Task | Who | Done when |
+|---|---|---|---|
+| SH0 | The owner's choices (module, version, invariant wording, device sitting); accept ADR-0004; reword AGENTS.md's invariants after the coordinator's own AGENTS.md edits are committed | control centre | the answers are relayed and checked in the coordinator's transcript; ADR-0004 is accepted; AGENTS.md is updated |
+| SH1 | Port the prototype into `shim/`, with tests | worker `shim-port` | as below; `check.sh` passes |
+| SH2 | Packaging into Isola's module | worker `shim-port` | as below; `check.sh` passes |
+| SH3 | AVD check on emulator-5556 | control centre | install, idle reason, no crash, WebUI and watcher unaffected, uninstall clean |
+| SH4 | One Pixel 7 sitting, batched | control centre | K1–K7 at runtime; the phone restored exactly |
+| SH5 | Docs | control centre | README, CHANGELOG, project profile, and the roadmap section say what Isola is now |
+| SH6 | Release | control centre | the Pixel 11 Pro pull test passes; push, tag and GitHub release, each with the owner's OK |
+
+## SH1: port with tests (worker `shim-port`)
+**Sources.**
+- Use `~/Research/si-shim-proof/src/` (the native library and the dex) and its `RESULT.md`.
+- The proof's session `local_dc75d11b-14a3-4f52-af4f-567d6a989214` answers questions.
+- **Never open `~/Research/si-rea/`.**
+
+**Layout.**
+- `shim/native/shim.c`.
+- `shim/java/io/github/nongfsq/isola/shim/*.java` (Java 11, android.jar only).
+- `shim/build.sh`: NDK r30 clang with `-Werror`, then strip, javac and d8. It outputs `build/shim/arm64-v8a.so` and `build/shim/shim.dex`.
+
+**Changes from the proof (ADR-0004 §3–5):**
+- State lives in `/data/adb/storage_isolation_rule_manager/shim/`: `armed`, `breaker.log`, `off`, `status`.
+- A breaker trip writes `shim/off`, never the module's `disable`.
+- **Arming.** The root companion arms only when all of these hold:
+  - SDK ≥ 37;
+  - SI's data folder exists (`/data/data/moe.shizuku.redirectstorage`);
+  - no `shim/off`.
+
+  It records the idle reason in `shim/status`.
+- **The filter stays exact:** `activity` code `0x5F5F5352`, action 7, uid 0. Everything else passes through.
+
+**Tests**, run by `check.sh`:
+- **Host C test** (host clang), on the breaker's decision table and on the filter's code, action and uid table.
+- **Wire-format test**, on the JVM: the Java encoder writes into a fake parcel, and a reader ported from the MIT library reads it back. Cover:
+  - an empty list;
+  - one slice;
+  - a list over 64 KiB that needs the callback binder.
+- **`check.sh`** builds the shim when the NDK is present, and otherwise prints `skip: no NDK`, as it does for Gradle.
+
+## SH2: packaging (worker `shim-port`)
+**`build.sh`:**
+- puts `zygisk/arm64-v8a.so`, `shim.dex`, `uninstall.sh` and `NOTICE` (the MIT text of `parcelablelist` 2.0.1) in the zip;
+- builds the release with `--no-apk`;
+- keeps the zip under 64 KB.
+
+**`customize.sh`:**
+- warns, never aborts, on: no arm64 (it then leaves `zygisk/` out), no Zygisk, no SI app, SDK below 37;
+- touches only `$MODPATH` and Isola's data folder, never `/data/adb/modules`' own mode.
+
+**`service.sh`:**
+- keeps the watcher start;
+- after `boot_completed` + 60 s, clears `shim/armed`;
+- writes the status line into `module.prop`'s description: active, idle and why, or off by the breaker.
+
+**`uninstall.sh`:** removes `shim/` only.
+
+**Versions:** `module.prop` 2.2.0 / 220 (Q2), the new description, and `tests/packaging` updated.
+
+## SH3: AVD (emulator-5556, standing-allowed)
+emulator-5556 runs SDK 36 with no SI, so it proves only the safe side:
+- the zip installs through `magisk --install-module`;
+- after the reboot the status is idle, with the reason "SDK 36";
+- no system_server restart, and the crash buffer is clean;
+- the WebUI's `sirm.sh status` and the new-app watcher still work;
+- removing the module leaves no `zygisk/`, and `shim/` is gone;
+- the rule file is untouched throughout.
+
+Script: `docs/evidence/shim/avd.sh`, unattended, modelled on `perf/root-timing.sh`.
+
+## SH4: one Pixel 7 sitting
+Standing exception, one batched sitting per release. The owner unlocks once and flips one batched set of switches.
+1. Run the preflight; back up the real rule file and SI's folder at rest.
+2. Install the release zip and reboot. The owner unlocks.
+3. **SI from Play plus its one root grant**, as the owner decides in Q4.
+4. Run K1, K2 (the fictional probe only), K5 (timing) and K7.
+5. Do one more reboot for K3. The owner unlocks.
+6. Remove SI and the probe, restore the folder and the rule file exactly, and run the exit checks.
+7. Check what the module's install path does to `/data/adb/modules`' mode: record it, change nothing.
+
+## SH6: release
+1. **Pixel 11 Pro pull test.** Per-step approval: install the zip, then check SI's list. That phone has no SI for user 0, so it needs the owner.
+2. **Then, each with the owner's OK:** push main, tag `v2.2.0`, and publish the GitHub release with the zip.
+
+## Order
+SH0 → SH1 and SH2 (one worker, one branch) → SH3 → SH4 → SH5 → SH6.
+
+The worker starts on the owner's Q1–Q3 answers. SH4 waits for Q4.
