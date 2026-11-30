@@ -59,6 +59,11 @@
   and renames it. It keeps `root:root`, the file's own mode (`600` for a new file),
   and the original SELinux label.
 - Never ship Rikka code, layouts, strings, or assets, decompiled or otherwise.
+  - Isolated reverse engineering (owner, 2026-11-30: "B 隔离反编译"): Rikka's app and
+    binaries may be decompiled only in a dedicated research session working in
+    `~/Research/si-rea/`, outside both repos. That session writes to neither repo. Its
+    findings come back as plain-language facts, never code, decompiled text, or
+    near-verbatim paraphrase. Decompiled output and pulled APKs stay in that folder.
 - Never commit real device configs, backups, or personal app lists. `dev/` and
   the docs use fictional data. `backups/` is git-ignored.
 - The module and the app make no network requests and collect no telemetry.
