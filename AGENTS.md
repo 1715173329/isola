@@ -34,6 +34,9 @@
     - One exception (owner, 2026-11-29: "直接用真实规则"): the Pixel 7's own rule file
       may be read and used there. Never copy it, its app list, or its contents into git,
       the docs or messages.
+    - A run that overwrites that file (owner: "测前备份，测完恢复") first copies it at rest
+      on the phone, without reading it, and afterwards puts it back. Check that the restored
+      file matches byte for byte, with the same mode, owner and label.
     - Before each sitting, check that `ro.product.model` is a Pixel 7.
     - Pin every `adb` call with `-s`, under the shared `emu_lock`.
     - Never put the serial in git.
