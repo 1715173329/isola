@@ -7,7 +7,7 @@ Not in scope: the 3.0 app, WebUI features, Isola Engine, the test-workflow redes
 ## Tasks
 | ID | Task | Who | Done when |
 |---|---|---|---|
-| SH0 | The owner's choices (module, version, invariant wording, device sitting); accept ADR-0004; reword AGENTS.md's invariants after the coordinator's own AGENTS.md edits are committed | control centre | the answers are relayed and checked in the coordinator's transcript; ADR-0004 is accepted; AGENTS.md is updated |
+| SH0 | The owner's choices (module, version, invariant wording, device sitting); accept ADR-0004; reword AGENTS.md's invariants after the coordinator's own AGENTS.md edits are committed | control centre | **done** 2026-11-30: "全走推荐方案" (Q1–Q5 all A, checked in the coordinator's transcript); ADR-0004 accepted; AGENTS.md reworded. `shim-port` started on main `c4e2959` |
 | SH1 | Port the prototype into `shim/`, with tests | worker `shim-port` | as below; `check.sh` passes |
 | SH2 | Packaging into Isola's module | worker `shim-port` | as below; `check.sh` passes |
 | SH3 | AVD check on emulator-5556 | control centre | install, idle reason, no crash, WebUI and watcher unaffected, uninstall clean |
@@ -81,12 +81,12 @@ Standing exception, one batched sitting per release. The owner unlocks once and 
 2. **Engine first** (engine centre's rollout order): engine 0.3.1 doesn't stand by for SI.
    - Remove the `isola_engine` module and reboot.
    - Confirm isolad isn't running before SI or the shim goes in.
-   - Its end state is the owner's Q5. The default is that the engine stays off.
+   - It stays off afterwards (owner, Q5).
 3. Install the release zip and reboot. The owner unlocks.
 4. **SI from Play plus its one root grant**, as the owner decides in Q4.
 5. Run K1, K2 (the fictional probe only), K5 (timing) and K7, plus the installer's engine warning (step 2's state).
 6. Do one more reboot for K3. The owner unlocks.
-7. Remove the probe and restore the rule file exactly. SI, the shim and the engine end as the owner decides in Q5.
+7. Remove the probe and its rule, and check that the rule file is back to step 1's facts. The Pixel 7 stays on SI's app plus the shim, without the engine (owner, Q5).
 8. Check what the module's install path does to `/data/adb/modules`' mode: record it, change nothing.
 
 ## SH6: release
@@ -96,4 +96,4 @@ Standing exception, one batched sitting per release. The owner unlocks once and 
 ## Order
 SH0 → SH1 and SH2 (one worker, one branch) → SH3 → SH4 → SH5 → SH6.
 
-The worker starts on the owner's Q1–Q3 answers. SH4 waits for Q4 and Q5.
+All owner choices are made, so SH4 needs only the owner's two unlocks.

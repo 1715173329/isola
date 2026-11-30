@@ -1,9 +1,11 @@
 # Isola agent contract
 
 ## Purpose and precedence
-- A KernelSU Next module that edits the rule file of Storage Isolation (by
-  RikkaApps) on Android 17, where the official app shows an empty app list. The
-  2.x line has a WebUI; from 3.0 a native Android app replaces it. The user's current request comes first, then this file, then the
+- A root module for Storage Isolation (by RikkaApps) on Android 17, where the
+  official app shows an empty app list. From 2.2.0 it ships a system_server shim
+  that makes the official app work again (ADR-0004). The 2.x WebUI stays as a frozen
+  second editor of the rule file. The 3.0 native app in `android/` is parked and
+  unshipped. The user's current request comes first, then this file, then the
   documents it points to.
 
 ## Authority
@@ -52,13 +54,23 @@
 
 ## Product invariants
 - Only edit `/data/adb/storage-isolation/configuration.json` and control the
-  server. Never patch or replace Rikka's server, app, or Zygisk module.
+  server. Never modify or replace any of Rikka's files, processes, app, server or
+  Zygisk module.
+  - The one exception is the shim (owner, 2026-11-30: "全走推荐方案", ADR-0004). In
+    system_server only, it answers Storage Isolation's own app-list request (`activity`
+    `0x5F5F5352`, action 7, from uid 0) when SI can't. It calls through to the existing
+    handler for everything else. It sits in front of SI's handler in memory and changes
+    no file of Rikka's.
+  - The shim stays fail-safe and behind its crash breaker. No change may make an
+    error in it fatal to system_server.
 - Keep the file compatible with the official app: write back every field you do
   not edit, unchanged and in the same order.
 - Every write does a SHA conflict check, takes a backup first, writes a temp file
   and renames it. It keeps `root:root`, the file's own mode (`600` for a new file),
   and the original SELinux label.
-- Never ship Rikka code, layouts, strings, or assets, decompiled or otherwise.
+- Never ship Rikka code, layouts, strings, or assets, decompiled or otherwise. The
+  shim's list wire format is reimplemented from RikkaX `parcelablelist` 2.0.1 (MIT)
+  and ships with its notice.
   - Isolated reverse engineering (owner, 2026-11-30: "B 隔离反编译"): Rikka's app and
     binaries may be decompiled only in a dedicated research session working in
     `~/Research/si-rea/`, outside both repos. That session writes to neither repo. Its
@@ -80,6 +92,9 @@
     differential test against `sirm.sh commit` passes (ADR-0002 Amendment 1).
 
   Nothing else writes the file.
+- The shim (ADR-0004) lives in `shim/`: C for the Zygisk library, built with the NDK,
+  and Java for its dex, against android.jar only. `scripts/check.sh` builds and tests it
+  when the NDK is present.
 - The native app lives under `android/`: Kotlin, Jetpack Compose and Material 3,
   built with Gradle. `scripts/check.sh` runs `./gradlew check`.
   - It reaches root only through the libsu RootService. Until its own writer passes

@@ -289,7 +289,7 @@ option A (SI's module off), and other ABIs.
 - **2.x** covers all P2 features: multi-user, templates, storage location, file
   history, sharing between apps, global enhanced-mode settings and logs.
 - **Later**: P3 features.
-- **Next release (2.2.0 proposed): the Android 17 shim**, K1–K7 (section 4c). No APK in the zip.
+- **Next release, 2.2.0: the Android 17 shim**, K1–K7 (section 4c). No APK in the zip.
 
 ## 6. Acceptance per feature group
 

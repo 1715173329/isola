@@ -1,6 +1,11 @@
 # ADR-0004: Isola becomes the Android 17 shim for Storage Isolation's own app
 
-Status: **proposed** 2026-11-30, pending the owner's choices in the coordinator.
+Status: **accepted** 2026-11-30. The owner chose every recommendation ("全走推荐方案"):
+- Q1: the existing module, with the WebUI frozen and no APK;
+- Q2: version 2.2.0;
+- Q3: the invariant wording below, now in AGENTS.md;
+- Q4: the Pixel 7 sitting installs SI and flips its grant itself, and the owner only unlocks;
+- Q5: after the sitting the Pixel 7 stays on SI plus the shim, without the engine.
 
 Supersedes ADR-0001 and ADR-0003 for the next release: neither is reverted, but nothing from them ships.
 
@@ -24,7 +29,7 @@ Supersedes ADR-0001 and ADR-0003 for the next release: neither is reverted, but 
 ## Decision
 1. **What Isola is.** The next release makes SI's own app work on Android 17. Users manage rules in SI's app again.
    - Isola's 2.x WebUI stays, frozen, as a second editor for the same rule file. It gets no new features, only fixes for breakage.
-2. **Where it ships.** In Isola's existing module, id `storage_isolation_rule_manager`, so 2.x installs update in place (owner's choice Q1; the alternative is a separate module).
+2. **Where it ships.** In Isola's existing module, id `storage_isolation_rule_manager`, so 2.x installs update in place (owner, Q1).
    - The zip gains `zygisk/arm64-v8a.so` and `shim.dex`.
    - The release zip carries **no APK**: `build.sh --no-apk`. `customize.sh` already skips the app when there is none.
    - The 3.0 app's code stays in `android/` on main, unbuilt for release, and nothing is deleted.
@@ -54,10 +59,10 @@ Supersedes ADR-0001 and ADR-0003 for the next release: neither is reverted, but 
    - The wire format is reimplemented from RikkaX `parcelablelist` 2.0.1 (MIT). Its notice ships in the zip as `NOTICE`.
    - The code comes from jni.h, the Zygisk ABI, AOSP behaviour, that MIT library, and REA's plain facts.
    - No decompiled text and no SI file goes into the repo. Decompiled material stays in `~/Research/si-rea/`.
-9. **The version comes from `module/module.prop`** (owner's choice Q2: 2.2.0 / 220 proposed).
+9. **The version comes from `module/module.prop`**: 2.2.0 / 220 (owner, Q2).
 
 ## Invariants that change
-AGENTS.md "Product invariants" is reworded when this ADR is accepted. The coordinator's uncommitted AGENTS.md edits land first.
+AGENTS.md "Product invariants" was reworded on acceptance (owner, Q3).
 - **Was:** "Only edit configuration.json and control the server. Never patch or replace Rikka's server, app, or Zygisk module."
   **Becomes:**
   - Edit only the rule file and control the server.
