@@ -82,6 +82,13 @@ call to list installed apps fails, because
 `IPackageManager.getInstalledPackages` now returns a different type. The app's
 rule screen is empty, but everything else still works.
 
+For developers: Android 17 changed the hidden `IPackageManager.getInstalledPackages(long, int)`
+to return `PackageInfoList`, so code built against the old signature fails to link
+(`NoSuchMethodError`). The shared helper's fix is
+[RikkaW/HiddenApi#11](https://github.com/RikkaW/HiddenApi/pull/11). It was merged on 2026-11-04,
+but as of 2026-11-30 it wasn't yet published to Maven Central. Shizuku tracks the same break in
+[RikkaApps/Shizuku#1988](https://github.com/RikkaApps/Shizuku/issues/1988).
+
 Isola edits that file and restarts the server. Each write:
 
 1. checks the file's SHA-256 against what was loaded, and stops if it changed;
