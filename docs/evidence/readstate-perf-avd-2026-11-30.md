@@ -50,6 +50,11 @@ Branch `readstate-bg`: `ProcessWatch` now rescans on a daemon thread. A read onl
 pid, or returns the cached 0, so only the first read in the root process scans in line. A
 server that ends reads as 0 at once, and a new one shows up within 10 s plus one read.
 
+On emulator-5556 (08:20 UTC, same script and checks, all clean), `readState` app p50 / p95
+was 680 / 899 µs and root 221 / 414 µs. The 50 timed reads take under a second, so no 10 s
+rescan falls inside them: this run shows only that nothing got slower. The win is the read
+that used to land on a rescan, about 36 ms on the Pixel 7, once every 10 s.
+
 ## Not covered
 - The Pixel 7: rerun RootTimingTest there in the next sitting.
 - A server that starts beside the engine: the unit tests cover the 10 s interval and the
