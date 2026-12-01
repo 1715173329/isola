@@ -14,7 +14,7 @@ Not in scope: the 3.0 app, WebUI features, Isola Engine, the test-workflow redes
 | SH3b | Security review of the merged shim: a gate before SH4 (owner, "两件都做") | a reviewer that didn't write the shim, run by the control centre | the report is in `docs/evidence/`; important findings are fixed and re-checked; the coordinator has a one-line verdict |
 | SH4 | One Pixel 7 sitting, batched | control centre | **done** 2026-11-30: K1, K2, K3, K5 and K7 pass; the rule file restored byte for byte; the user_de arming fix (`27157ad`, review S15). Evidence: `docs/evidence/shim-pixel7-2026-11-30.md` |
 | SH5 | Docs | control centre | **done** 2026-11-30: README, CHANGELOG, project profile and STATUS; the roadmap section is drafted for the coordinator, who owns that file |
-| SH6 | Release | control centre | the Pixel 11 Pro pull test stopped at SI's licence gate (trial), so the owner chose to release on the Pixel 7 evidence ("全部走推荐方案"; `docs/evidence/shim-pixel11pro-2026-11-30.md`); push, tag and GitHub release, each with the owner's OK |
+| SH6 | Release | control centre | **done** 2026-12-01: v2.2.0 released on the Pixel 7 evidence, after the 11 Pro pull test stopped at SI's trial. After the owner restored the purchase, the 11 Pro moved to 2.2.0 and P6 passed; the notes were updated with the owner's OK ("改"). Evidence: `docs/evidence/shim-pixel11pro-2026-11-30.md` |
 
 ## SH1: port with tests (worker `shim-port`)
 **Sources.**
