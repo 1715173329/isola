@@ -101,8 +101,21 @@ S1–S3, S5–S10 and S12–S14 are changed; S4 is accepted in ADR-0004; S11 nee
 | S13 | partly fixed | `g_table` is removed. The `%p` log line stays; it's harmless. |
 | S14 | fixed | `umask 077`. `breaker.log` is 0600. |
 | S4 | accepted | Documented in ADR-0004. |
+| S15 | fixed (`27157ad`) | Found in SH4: the arming check read SI's folder under the credential-encrypted `/data/data`, which system_server can't see before the first unlock, so the shim never armed on a real phone. It now reads `/data/user_de/0/moe.shizuku.redirectstorage`. A host test checks that a folder only under `/data/data` doesn't count. Re-check below. |
 
 **For the Pixel 7 sitting (SH4)**, nothing on the host tests these:
 - **logcat (`IsolaShim`):** `answered action 7`, no `init failed`, and `loops=0` in the watchdog's final line;
 - **state files:** 0600;
 - **the Java changes for S5, S6 and S10:** exercised by SI's real list.
+
+**Re-check S15: nothing that arms the shim depends on credential-encrypted storage** (`27157ad`). These are all the paths used up to the point the shim arms:
+- **The companion:**
+  - the module folder (`/data/adb/modules/storage_isolation_rule_manager`: `disable`, `remove`);
+  - the state folder (`/data/adb/storage_isolation_rule_manager/shim/`);
+  - `/proc/sys/kernel/random/boot_id`;
+  - SI's device-encrypted folder (`/data/user_de/0/...`).
+- **The library:** `shim.dex`, opened through the root manager's module-folder fd (under `/data/adb`), and `/proc/self/maps`.
+- **`service.sh`:** `getprop sys.boot_completed`, `/proc/sys/kernel/random/boot_id`, and the state folder under `/data/adb`.
+- **`customize.sh`:** it runs at install time, when the phone is unlocked. It now uses the same `user_de` path anyway.
+
+`/data/adb` is device-wide storage, readable before the first unlock, and so is `/proc`. The Java side reads no files. Confirmed on the Pixel 7: before the first unlock, the companion wrote `active` and `armed`.
