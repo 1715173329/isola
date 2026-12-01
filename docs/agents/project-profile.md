@@ -1,17 +1,18 @@
 # Project profile
 
-verified: 2026-11-29 (2379e8f, 2.1.0-rc1) · owner rules: AGENTS.md · status tokens: off
+verified: 2026-11-30 (8bcba1a, 2.2.0) · owner rules: AGENTS.md · status tokens: off
 
 ## Identity
-- Isola: KernelSU Next module that manages Storage Isolation app rules on Android 17; 2.x has a WebUI, 3.0 a native app (source: README.md; docs/architecture/ADR-0001-ui-stack.md)
+- Isola: root module that makes Storage Isolation's own app work on Android 17 through a system_server shim (2.2.0), plus a frozen 2.x WebUI for its rules; the 3.0 native app is parked (source: README.md; decided: ADR-0004)
 - Audience: rooted Android power users; open source under MIT (source: LICENSE)
 
 ## Stack
-- Backend: POSIX sh for Android mksh, no jq; `sirm.sh` is the only rule-file writer (source: module/bin/sirm.sh; AGENTS.md)
+- Backend: POSIX sh for Android mksh, no jq; `sirm.sh` is the reference rule-file writer (source: module/bin/sirm.sh; AGENTS.md)
+- Shim (2.2.0): `shim/` — C Zygisk library (NDK r30, `-Werror`) loaded only in system_server, plus a Java dex against android.jar; answers SI's `activity` `0x5F5F5352` action 7 from uid 0; crash breaker state in `/data/adb/storage_isolation_rule_manager/shim/` (source: shim/; decided: ADR-0004)
 - Backends in `sirm.sh`: Isola Engine (`isolad`, CONTROL-API api=1) when `isola_engine` is installed and enabled, printing `BACKEND=engine`; else Rikka's Storage Isolation server v355 (source: module/bin/sirm.sh:48-60; README.md)
-- WebUI (2.x; critical fixes only after 2.1): plain HTML/CSS/JS in a KernelSU Next WebView, `window.ksu` bridge (source: module/webroot/; ADR-0001 Migration)
-- Native app (3.0, planned): Kotlin, Jetpack Compose, Material 3, Gradle under `android/`; libsu RootService; minSdk 30 (decided: ADR-0001)
-- Packaging: zip via build.sh, 3.0 adds the APK; one version source, `module/module.prop` (now v2.1.0-rc1 / 201) (source: build.sh; module/module.prop; decided: ADR-0001 Packaging)
+- WebUI (2.x; frozen, fixes only): plain HTML/CSS/JS in a KernelSU Next WebView, `window.ksu` bridge (source: module/webroot/; ADR-0001 Migration)
+- Native app (3.0, parked, unshipped): Kotlin, Jetpack Compose, Material 3, Gradle under `android/`; libsu RootService; minSdk 30 (decided: ADR-0001)
+- Packaging: zip via build.sh, 3.0 adds the APK; one version source, `module/module.prop` (now v2.2.0 / 220); releases build with `--no-apk` (source: build.sh; module/module.prop; decided: ADR-0001 Packaging)
 - Target: Pixel on Android 17 (SDK 37), KernelSU Next + NeoZygisk (source: README.md; docs/evidence/R6-engine-webui-2026-11-29.md)
 
 ## Commands
@@ -19,7 +20,8 @@ verified: 2026-11-29 (2379e8f, 2.1.0-rc1) · owner rules: AGENTS.md · status to
 - build: `./build.sh` → `dist/Isola-<version>.zip` (source: build.sh)
 - desktop preview: `python3 -m http.server`, then open `/dev/index.html` (source: README.md)
 - device CLI: `adb shell 'su -c "sh /data/adb/modules/storage_isolation_rule_manager/bin/sirm.sh status"'` (source: README.md)
-- AVD: `isola_pixel8_api36_gapis`, serial `emulator-5554`, Android 16, Magisk 31.1 root; pass `-s emulator-5554` to every adb call (source: docs/evidence/engine-control-api-2026-11-28.md:10)
+- AVD: Isola's is `emulator-5556` (SDK 36, Magisk 31.1, built-in Zygisk); `emulator-5554` is the engine's. Pass `-s` to every adb call and hold `emu_lock` (source: docs/evidence/shim-avd-2026-11-30.md)
+- Pixel 7: standing exception in AGENTS.md; KernelSU Next 3.4.2 + NeoZygisk, Android 17; on SI plus the shim since SH4 (source: docs/evidence/shim-pixel7-2026-11-30.md)
 - performance runs: Macrobenchmark on the AVD, then the Pixel with the owner's go (decided: ADR-0001 Performance targets)
 
 ## Validation baseline
@@ -40,7 +42,7 @@ verified: 2026-11-29 (2379e8f, 2.1.0-rc1) · owner rules: AGENTS.md · status to
 
 ## Delivery
 - gate: local — `./scripts/check.sh`; no hosted CI (source: scripts/check.sh; ADR-0001 Gate)
-- release: module zip attached to a GitHub release per `v*` tag (last: v2.0.0); remote `github.com/Nongfsq/isola`, public; 3.0 also attaches the APK, signed with an owner-held key (source: git remote -v; git tag; decided: ADR-0001)
+- release: module zip attached to a GitHub release per `v*` tag (last published: v2.0.0; 2.1.0 was never published; next: v2.2.0); remote `github.com/Nongfsq/isola`, public; the release zip carries no APK (source: git remote -v; git tag; decided: ADR-0004)
 
 ## Skill applicability
 - ui-craft, ui-motion, product-design: apply to the WebUI and the native app (source: module/webroot/; design/)

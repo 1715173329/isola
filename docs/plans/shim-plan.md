@@ -13,7 +13,7 @@ Not in scope: the 3.0 app, WebUI features, Isola Engine, the test-workflow redes
 | SH3 | AVD check on emulator-5556 | control centre | install, idle reason, no crash, WebUI and watcher unaffected, uninstall clean |
 | SH3b | Security review of the merged shim: a gate before SH4 (owner, "两件都做") | a reviewer that didn't write the shim, run by the control centre | the report is in `docs/evidence/`; important findings are fixed and re-checked; the coordinator has a one-line verdict |
 | SH4 | One Pixel 7 sitting, batched | control centre | **done** 2026-11-30: K1, K2, K3, K5 and K7 pass; the rule file restored byte for byte; the user_de arming fix (`27157ad`, review S15). Evidence: `docs/evidence/shim-pixel7-2026-11-30.md` |
-| SH5 | Docs | control centre | README, CHANGELOG, project profile, and the roadmap section say what Isola is now |
+| SH5 | Docs | control centre | **done** 2026-11-30: README, CHANGELOG, project profile and STATUS; the roadmap section is drafted for the coordinator, who owns that file |
 | SH6 | Release | control centre | the Pixel 11 Pro pull test passes; push, tag and GitHub release, each with the owner's OK |
 
 ## SH1: port with tests (worker `shim-port`)

@@ -2,24 +2,16 @@
 
 <h1 align="center">Isola</h1>
 
-<p align="center">Manage <a href="https://sr.rikka.app/">Storage Isolation</a> rules on Android 17, from a KernelSU WebUI.</p>
-
-<p align="center">
-  <img src="docs/images/list.png" width="200" alt="App list with isolated apps">
-  <img src="docs/images/app.png" width="200" alt="App page">
-  <img src="docs/images/folders.png" width="200" alt="Shared folders">
-  <img src="docs/images/server.png" width="200" alt="Server and backups">
-</p>
+<p align="center">Makes <a href="https://sr.rikka.app/">Storage Isolation</a>'s own app work on Android 17. Also a WebUI for its rules.</p>
 
 Storage Isolation gives each app its own private storage, so it can't litter
-internal storage or read your files. On Android 17 its app can't list your apps,
-so you can't manage rules there. Isola is a KernelSU module that edits the same
-rule file instead.
+internal storage or read your files. On Android 17 its app shows an empty app
+list, so you can't pick which apps to isolate.
 
-Flip a switch to isolate an app. If it needs to, open the app and choose which
-real folders it can see, or which of its own files get copied out. There's no
-Save button: every change applies by itself, is checked against the server log,
-and can be undone.
+Isola is a root module that fixes the list. Install it, reboot, and Storage
+Isolation's own app lists your apps again: switches, shared folders, exports
+and the rest work as before. Isola also keeps its WebUI, a second editor for
+the same rules.
 
 Isola is an independent project. It is not affiliated with RikkaApps and
 contains no Storage Isolation code, layouts or assets. You still need Storage
@@ -29,17 +21,60 @@ Isolation installed and licensed.
 
 | | |
 |---|---|
-| Android | 17 (SDK 37). Earlier versions should work but aren't tested. |
-| Root | [KernelSU Next](https://github.com/KernelSU-Next/KernelSU-Next) with WebUI support |
-| Storage Isolation | Installed, licensed, and opened once, so `/data/adb/storage-isolation/configuration.json` exists |
-| Enhanced mode | The Storage Isolation Zygisk module, with Zygisk enabled. Needed for exports and system providers. |
+| Android | 17 (SDK 37) on arm64. On earlier versions the fix stays off; it isn't needed there. |
+| Root | A root manager with Zygisk: [KernelSU Next](https://github.com/KernelSU-Next/KernelSU-Next) with NeoZygisk is tested. Magisk's Zygisk or Zygisk Next should work. The WebUI needs a manager with WebUI support. |
+| Storage Isolation | Installed for user 0, licensed (or on its trial), with its Zygisk module (Enhanced mode) on |
+| Isola Engine | If you use it, remove it or update it to 0.3.2 first. Version 0.3.1 and older don't stand by while Storage Isolation runs. |
 
-## What you can do
+## Install
+
+1. Download `Isola-v2.2.0.zip` from
+   [Releases](https://github.com/Nongfsq/isola/releases).
+2. In your root manager, install the zip as a module.
+3. Reboot, then open Storage Isolation. Its app list fills.
+
+The installer warns, and never stops, when something is missing: no arm64, no
+Zygisk, no Storage Isolation app, Android older than 17, or an old Isola Engine.
+Updating from 2.x keeps your rules and backups.
+
+## Is it working?
+
+The module's description in your root manager says what the fix is doing:
+
+- **Shim active**: Storage Isolation's app lists apps on Android 17.
+- **Shim idle**, with the reason: Android older than 17, no Storage Isolation app,
+  the module turned off, or its safety state can't be saved.
+- **Shim off by the crash breaker**: see below.
+
+## Safety
+
+The fix runs inside `system_server`, so it is built to fail safe.
+
+- It answers one request and nothing else: Storage Isolation's own app-list
+  request, from root, which Android 17 broke. Every other request passes through
+  untouched.
+- Any error passes the request through, which gives today's empty list, never a
+  crash.
+- **Crash breaker.** If `system_server` starts twice in one boot, or a boot
+  never settles (60 s after it finishes), the fix turns itself off and stays off.
+  The module and the WebUI keep working. To try again, delete
+  `/data/adb/storage_isolation_rule_manager/shim/off` and reboot.
+- Removing or turning off the module removes the fix at the next reboot.
+
+## The WebUI
+
+<p align="center">
+  <img src="docs/images/list.png" width="200" alt="App list with isolated apps">
+  <img src="docs/images/app.png" width="200" alt="App page">
+  <img src="docs/images/folders.png" width="200" alt="Shared folders">
+  <img src="docs/images/server.png" width="200" alt="Server and backups">
+</p>
+
+Open it from the module card in KernelSU Next. It edits the same rule file as
+Storage Isolation's app. It gets fixes only, no new features.
 
 - **Isolate apps** with one switch, from a searchable list. Filter system apps
   and sort by name, install or update time. Pull down to refresh the list.
-- **Ask about new apps**: when you install an app, a notification opens Isola,
-  where the app waits at the top of the list for you to decide.
 - **Choose shared folders**: quick picks (Photos, Music, Downloads), plus any
   folder from a tree of your real storage. Picks that conflict, such as a folder
   inside one that's already shared, are merged for you.
@@ -51,45 +86,42 @@ Isolation installed and licensed.
   files, or keep the app's private view.
 - **See it working**: the app page shows whether isolation is active in the
   app's running processes, read from `/proc/<pid>/mountinfo`.
-- **Stay safe**:
-  - every change has Undo, which restores the previous file byte for byte;
-  - a backup is made before every write, and you can restore any of them;
-  - each backup says what changed ("+ WeChat", "QQ: folders");
-  - changes made elsewhere are never overwritten.
+- **Stay safe**: every change has Undo, a backup is made before every write, and
+  changes made elsewhere are never overwritten.
 - **Server status**: working mode, core service, how many rules the server
   actually loaded, and restart.
 
-Turning an app's switch off keeps its folders and exports for next time.
+There's no Save button: every change applies by itself and is checked against
+the server log. Turning an app's switch off keeps its folders and exports for
+next time.
 
-The full feature list, with what is planned for 2.x, is in
-[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md). The design rules are in
-[design/DESIGN-DRAFT.md](design/DESIGN-DRAFT.md).
-
-## Install
-
-1. Download `Isola-v2.1.0.zip` from
-   [Releases](https://github.com/Nongfsq/isola/releases).
-2. In KernelSU Next, go to **Modules → Install** and pick the zip.
-3. Reboot, then open Isola's WebUI from the module card.
-
-Updating from 1.x keeps your rules and backups.
+The full feature list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
 ## How it works
 
-Storage Isolation's server reads its rules from
-`/data/adb/storage-isolation/configuration.json`. On Android 17 the server's
-call to list installed apps fails, because
-`IPackageManager.getInstalledPackages` now returns a different type. The app's
-rule screen is empty, but everything else still works.
+On Android 17 the hidden `IPackageManager.getInstalledPackages(long, int)`
+returns `PackageInfoList`. Storage Isolation's server calls it with the old
+signature and fails to link (`NoSuchMethodError`). Its fallback is a request to
+its own Zygisk module in `system_server`, which fails the same way, so the list
+comes back empty.
 
-For developers: Android 17 changed the hidden `IPackageManager.getInstalledPackages(long, int)`
-to return `PackageInfoList`, so code built against the old signature fails to link
-(`NoSuchMethodError`). The shared helper's fix is
-[RikkaW/HiddenApi#11](https://github.com/RikkaW/HiddenApi/pull/11). It was merged on 2026-11-04,
-but as of 2026-11-30 it wasn't yet published to Maven Central. Shizuku tracks the same break in
-[RikkaApps/Shizuku#1988](https://github.com/RikkaApps/Shizuku/issues/1988).
+Isola adds a small Zygisk library that loads only in `system_server`. It sits in
+front of the handler for that one fallback request. It answers with Android 17's
+own method and passes everything else on to Storage Isolation's module. The
+reply uses the list format of RikkaX `parcelablelist` 2.0.1 (MIT), reimplemented;
+its notice ships as `NOTICE` in the zip. Isola changes no file of Storage
+Isolation's.
 
-Isola edits that file and restarts the server. Each write:
+The shared helper's upstream fix is
+[RikkaW/HiddenApi#11](https://github.com/RikkaW/HiddenApi/pull/11). It was
+merged on 2026-11-04 but, as of 2026-11-30, not yet published to Maven Central.
+Shizuku tracks the same break in
+[RikkaApps/Shizuku#1988](https://github.com/RikkaApps/Shizuku/issues/1988). Once
+Storage Isolation ships a fixed server, its fallback request is never sent and
+the shim stays idle.
+
+The WebUI edits `/data/adb/storage-isolation/configuration.json` and restarts
+the server. Each write:
 
 1. checks the file's SHA-256 against what was loaded, and stops if it changed;
 2. copies the current file to
@@ -100,7 +132,7 @@ Isola edits that file and restarts the server. Each write:
 5. optionally force-stops the changed apps, so they pick up the new mounts.
 
 Fields Isola doesn't edit are written back unchanged and in the same order, so
-the official app can read the file again once it's fixed.
+Storage Isolation's app reads the file as its own.
 
 ## Command line
 
@@ -132,6 +164,8 @@ adb shell 'su -c "sh /data/adb/modules/storage_isolation_rule_manager/bin/sirm.s
 module/        the flashable module (zipped by build.sh)
   bin/sirm.sh  root backend: POSIX sh for Android's mksh, no jq
   webroot/     the WebUI: plain HTML, CSS and JS, no external resources
+shim/          the Android 17 shim: Zygisk library (C) and its dex (Java)
+android/       the 3.0 native app, parked and not shipped
 dev/           desktop preview with a fake KernelSU bridge and fictional data
 design/        design draft and the canvas sources
 docs/          requirements and agent notes
@@ -141,21 +175,30 @@ docs/          requirements and agent notes
 ./scripts/check.sh
 ```
 
-`check.sh` runs shellcheck, `node --check`, JSON checks, and the build. To
+`check.sh` runs shellcheck, `node --check`, JSON checks, the host tests (the
+shim's filter and crash breaker, its wire format, the module scripts), the
+shim's NDK build when an NDK is present, and the build. A release zip is
+`./build.sh --no-apk`. To
 preview the WebUI on a desktop, run `python3 -m http.server` in the repository
 and open `http://localhost:8000/dev/index.html`.
 
 ## Uninstall
 
-Remove the module in KernelSU Next. Your rules stay in `configuration.json`. To
-also delete the backups, remove `/data/adb/storage_isolation_rule_manager`.
+Remove the module in your root manager and reboot. The shim and its state go;
+your rules stay in `configuration.json`. To also delete the backups, remove
+`/data/adb/storage_isolation_rule_manager`.
 
 ## Tested on
 
-A Pixel phone on Android 17 (SDK 37) with:
+A Pixel 7 on Android 17 (SDK 37) with:
 
-- KernelSU Next (LKM) and NeoZygisk;
-- Storage Isolation 8.8.1, with core service v355 and Enhanced mode v29.0.1.
+- KernelSU Next 3.4.2 (LKM) and NeoZygisk 2.4;
+- Storage Isolation 8.8.1 (36842) from Google Play, with core service v355 and
+  Enhanced mode v29.0.1.
+
+The app list filled (386–388 apps, each answer under 70 ms), a test app was
+isolated from Storage Isolation's app, and the phone rebooted cleanly with the
+shim on. Details: [docs/evidence/shim-pixel7-2026-11-30.md](docs/evidence/shim-pixel7-2026-11-30.md).
 
 ## Licence
 

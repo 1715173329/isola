@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-11-30 — the 2.2.0 shim: SH0–SH5 done, SH6 waits for the owner
+- Direction (owner, "做垫片，停其余"): 2.2.0 ships the Android 17 shim in Isola's module (ADR-0004). The 3.0 app, Isola Engine and the test-workflow redesign are parked, with nothing deleted.
+- SH1–SH2 (`cf472e3`): `shim/`, packaging, host tests. SH3: the AVD's safe side. SH3b: security review with fixes and re-check (`docs/evidence/shim-security-review-2026-11-30.md`).
+- SH4 on the Pixel 7: K1, K2, K3, K5 and K7 pass. The arming bug before the first unlock was fixed in the sitting (`27157ad`, S15). Evidence: `docs/evidence/shim-pixel7-2026-11-30.md`.
+- SH5: README, CHANGELOG and the project profile now describe 2.2.0.
+- Local only: main is ahead of origin, nothing is pushed. Next: SH6, the Pixel 11 Pro pull test, then push, tag and release, each with the owner's OK.
+
 ## 2026-11-29 — NA1.a, NA1.b and NA1.c merged
 - NA1.a (`19e4e22`): `sirm.sh commit`, `sirm-contract.md`, ADR-0002, write tests in check.sh. NA1.c (`3a9e768`): the android/ Gradle project and `:core` (48 JVM tests, JSON round-trip byte-identical, api=1 parser), no-INTERNET check, lint floor. check.sh passes on merged main. Local only, not pushed. Not checked: `commit` on the AVD (queued), the app on a device.
 - NA1.b merged (`901662f`, accepted `b0e0774`; owner took every Q1–Q6 default). The owner allowed NA1.d's temporary Magisk policy row on the AVD. Next: NA1.a and NA1.d AVD sittings behind engine R4a; NA2 starting (owner's go).
