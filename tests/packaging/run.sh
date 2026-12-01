@@ -365,7 +365,7 @@ fake_module() {
 ROOT_T=$T/root
 fake_root() {
   rm -rf "$ROOT_T"
-  mkdir -p "$ROOT_T/data/adb/modules" "$ROOT_T/data/data"
+  mkdir -p "$ROOT_T/data/adb/modules" "$ROOT_T/data/user_de/0"
   chmod 777 "$ROOT_T/data/adb/modules"
 }
 # A fictional installed module under the test root: fake_mod <id> <versionCode> [name].
@@ -438,7 +438,7 @@ fake_shim_module() {
 good_phone() {
   fake_root
   fake_mod zygisksu 500 "Zygisk Next"
-  mkdir -p "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+  mkdir -p "$ROOT_T/data/user_de/0/moe.shizuku.redirectstorage"
 }
 mode_of() { ls -ld "$1" | cut -c1-10; }
 
@@ -467,7 +467,7 @@ t_customize_shim_warnings() {
   check "x86_64: no after-reboot line" lacks "lists your apps"
 
   fake_root
-  mkdir -p "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+  mkdir -p "$ROOT_T/data/user_de/0/moe.shizuku.redirectstorage"
   fake_mod zygisk-storage-isolation 1 "Storage Isolation Zygisk"
   fake_mod zygisksu 500 "Zygisk Next"
   : > "$ROOT_T/data/adb/modules/zygisksu/disable"
@@ -479,7 +479,7 @@ t_customize_shim_warnings() {
 
   for z in "rezygisk ReZygisk" "zygisk_neozygisk NeoZygisk" "zygisknext Zygisk-Next-fictional"; do
     fake_root
-    mkdir -p "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+    mkdir -p "$ROOT_T/data/user_de/0/moe.shizuku.redirectstorage"
     set -- $z
     fake_mod "$1" 1 "$2"
     fake_shim_module
@@ -487,14 +487,14 @@ t_customize_shim_warnings() {
     check "zygisk $1: found" lacks "no Zygisk found"
   done
   fake_root
-  mkdir -p "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+  mkdir -p "$ROOT_T/data/user_de/0/moe.shizuku.redirectstorage"
   fake_mod fictional_zygisk 1 "NeoZygisk (fictional build)"
   fake_shim_module
   customize true
   check "zygisk by name: found" lacks "no Zygisk found"
 
   fake_root
-  mkdir -p "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+  mkdir -p "$ROOT_T/data/user_de/0/moe.shizuku.redirectstorage"
   printf '#!/bin/sh\n[ "$1" = --sqlite ] && echo "value=1"\n' > "$STUB/bin/magisk"
   chmod +x "$STUB/bin/magisk"
   fake_shim_module
@@ -506,7 +506,7 @@ t_customize_shim_warnings() {
   rm -f "$STUB/bin/magisk"
 
   good_phone
-  rm -rf "$ROOT_T/data/data/moe.shizuku.redirectstorage"
+  rm -rf "$ROOT_T/data/user_de/0/moe.shizuku.redirectstorage"
   fake_shim_module
   customize true
   check "no SI: exit 0" rc_is 0

@@ -32,7 +32,7 @@ Not in scope: the 3.0 app, WebUI features, Isola Engine, the test-workflow redes
 - A breaker trip writes `shim/off`, never the module's `disable`.
 - **Arming.** The root companion arms only when all of these hold:
   - SDK ≥ 37;
-  - SI's data folder exists (`/data/data/moe.shizuku.redirectstorage`);
+  - SI's data folder exists (`/data/user_de/0/moe.shizuku.redirectstorage`);
   - no `shim/off`.
 
   It records the idle reason in `shim/status`.

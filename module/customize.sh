@@ -70,7 +70,7 @@ if [ -d "$MODPATH/zygisk" ]; then
       ui_print "! Shim: no Zygisk found (Magisk's Zygisk, NeoZygisk"
       ui_print "! or Zygisk Next). Without one the shim can't load."
     fi
-    if [ ! -d "$R/data/data/$SI_PKG" ]; then
+    if [ ! -d "$R/data/user_de/0/$SI_PKG" ]; then
       ui_print "! Shim: Storage Isolation's app isn't installed."
       ui_print "! The shim stays idle until it is."
     fi

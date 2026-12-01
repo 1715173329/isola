@@ -16,7 +16,9 @@
 #define MODDIR "/data/adb/modules/storage_isolation_rule_manager"
 #define DATADIR "/data/adb/storage_isolation_rule_manager"
 #define STATEDIR DATADIR "/shim"
-#define SI_DATA "/data/data/moe.shizuku.redirectstorage"
+// SI's device-encrypted folder. system_server starts before the first unlock, when the
+// credential-encrypted /data/data is still locked and SI's folder there can't be seen.
+#define SI_DATA "/data/user_de/0/moe.shizuku.redirectstorage"
 #define BOOT_ID "/proc/sys/kernel/random/boot_id"
 
 static const char *path(const char *root, const char *p, char *buf, size_t n) {

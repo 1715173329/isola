@@ -27,7 +27,7 @@ struct shim_boot_facts {
   bool same_boot;    // shim/last_boot holds this boot's id: system_server started again
   bool armed_left;   // shim/armed survived: the previous armed boot never settled
   int sdk;           // ro.build.version.sdk, 0 if unreadable
-  bool si_installed; // /data/data/moe.shizuku.redirectstorage exists
+  bool si_installed; // /data/user_de/0/moe.shizuku.redirectstorage exists
 };
 
 enum shim_verdict {

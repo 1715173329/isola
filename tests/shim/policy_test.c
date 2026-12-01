@@ -198,7 +198,7 @@ static void test_companion(void) {
   if (mkdtemp(g_root) == NULL) { perror("mkdtemp"); exit(2); }
   mkdirs("/proc/sys/kernel/random");
   mkdirs(MOD);
-  mkdirs("/data/data");
+  mkdirs("/data/user_de/0");
   char b[256];
 
   // No SI app yet: idle, nothing armed, and the state folder is made with mode 700.
@@ -215,8 +215,13 @@ static void test_companion(void) {
   // A second system_server start while idle does not trip.
   CHECK(shim_companion_run(g_root, 37) == SHIM_IDLE_NO_SI, "idle twice: still idle");
 
-  // SDK 36: idle with the SDK in the status.
+  // Before the first unlock only the device-encrypted folder is visible. A folder under the
+  // credential-encrypted /data/data alone doesn't count (Pixel 7, SH4).
   mkdirs("/data/data/moe.shizuku.redirectstorage");
+  CHECK(shim_companion_run(g_root, 37) == SHIM_IDLE_NO_SI, "CE folder only: idle");
+
+  // SDK 36: idle with the SDK in the status.
+  mkdirs("/data/user_de/0/moe.shizuku.redirectstorage");
   CHECK(shim_companion_run(g_root, 36) == SHIM_IDLE_SDK, "SDK 36: idle");
   get(S "/status", b, sizeof b);
   CHECK(strcmp(b, "boot-a idle sdk 36\n") == 0, "status: '%s'", b);
@@ -269,8 +274,8 @@ static void test_companion(void) {
   CHECK(shim_companion_run(g_root, 37) == SHIM_IDLE_DISABLED, "module flagged remove: idle");
   CHECK(!has(S "/armed"), "nothing armed while disabled");
 
-  // One breaker.log line per system_server start: ten starts above.
-  CHECK(log_lines() == 10, "breaker.log lines: %d", log_lines());
+  // One breaker.log line per system_server start: eleven starts above.
+  CHECK(log_lines() == 11, "breaker.log lines: %d", log_lines());
   // Every state file is root's alone (it was 0666 under zygiskd's umask).
   const char *files[] = {S "/breaker.log", S "/status", S "/last_boot"};
   for (size_t i = 0; i < sizeof files / sizeof *files; i++) {
@@ -290,7 +295,7 @@ static void test_companion_no_state(void) {
   if (mkdtemp(g_root) == NULL) { perror("mkdtemp"); exit(2); }
   mkdirs("/proc/sys/kernel/random");
   mkdirs(MOD);
-  mkdirs("/data/data/moe.shizuku.redirectstorage");
+  mkdirs("/data/user_de/0/moe.shizuku.redirectstorage");
   mkdirs("/data/adb/storage_isolation_rule_manager");
 
   // shim/ is a file, not a folder: nothing can be saved, so no arming, start after start.
