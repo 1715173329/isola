@@ -34,8 +34,9 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/isola-shim.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out" "$work/classes" "$work/dex"
 
+# Avoid native TLS lookups that can crash system_server under Zygisk.
 "$bin/aarch64-linux-android30-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared \
-  -fvisibility=hidden -Wl,--gc-sections -Wl,-z,max-page-size=16384 \
+  -fvisibility=hidden -femulated-tls -Wl,--gc-sections -Wl,-z,max-page-size=16384 \
   -o "$work/arm64-v8a.so" shim/native/shim.c shim/native/policy.c shim/native/companion.c -llog -ldl
 "$bin/llvm-strip" --strip-unneeded "$work/arm64-v8a.so"
 
